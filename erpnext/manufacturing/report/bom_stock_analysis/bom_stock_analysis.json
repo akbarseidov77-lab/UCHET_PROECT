@@ -1,0 +1,33 @@
+{
+ "add_total_row": 0,
+ "add_translate_data": 0,
+ "columns": [],
+ "creation": "2026-03-23 15:42:06.064606",
+ "description": "Stock check for one BOM: each component's qty per unit and available stock, and the most finished goods that stock can make. Given a qty to make, adds shortfall and last purchase rate.",
+ "disabled": 0,
+ "docstatus": 0,
+ "doctype": "Report",
+ "documentation_url": "https://docs.frappe.io/erpnext/bom-stock-analysis",
+ "filters": [],
+ "idx": 0,
+ "is_standard": "Yes",
+ "letter_head": null,
+ "modified": "2026-12-09 12:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Manufacturing",
+ "name": "BOM Stock Analysis",
+ "owner": "Administrator",
+ "prepared_report": 0,
+ "ref_doctype": "BOM",
+ "report_name": "BOM Stock Analysis",
+ "report_type": "Script Report",
+ "roles": [
+  {
+   "role": "Manufacturing Manager"
+  },
+  {
+   "role": "Manufacturing User"
+  }
+ ],
+ "timeout": 0
+}

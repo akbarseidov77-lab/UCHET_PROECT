@@ -1,0 +1,85 @@
+shared:
+  pr_checks: &pr_checks
+    - base~=^(develop|version-15-hotfix|version-16-hotfix)$
+    - label!=dont-merge
+    - check-success=linters
+  suite_checks: &suite_checks
+    - or:
+        - and:
+            - check-success=Patch Test
+            - check-success=Python Unit Tests (1)
+            - check-success=Python Unit Tests (2)
+            - check-success=Python Unit Tests (3)
+            - check-success=Python Unit Tests (4)
+        # Only the translation template changed: the test workflows skip it via paths-ignore
+        - -files~=^(?!erpnext/locale/main\.pot$)
+
+commands_restrictions:
+  queue:
+    conditions:
+      - or:
+          - sender=@erpnext-maintainers
+          - sender-permission=admin
+          - sender=barredterra
+          - sender=vorasmit
+
+pull_request_rules:
+  - name: Auto-close PRs on stable branch
+    conditions:
+      - author!=frappe-release-bot[bot]
+      - author!=mergify[bot]
+      - base~=^version-\d+$
+    actions:
+      close:
+      comment:
+        message: |
+          @{{author}}, thanks for the contribution, but we do not accept pull requests on a stable branch. Please raise PR on an appropriate hotfix branch.
+          https://github.com/frappe/erpnext/wiki/Pull-Request-Checklist#which-branch
+  - name: backport to develop
+    conditions:
+      - label="backport develop"
+    actions:
+      backport:
+        branches:
+          - develop
+        assignees:
+          - "{{ author }}"
+  - name: backport to version-14-hotfix
+    conditions:
+      - label="backport version-14-hotfix"
+    actions:
+      backport:
+        branches:
+          - version-14-hotfix
+        assignees:
+          - "{{ author }}"
+  - name: backport to version-15-hotfix
+    conditions:
+      - label="backport version-15-hotfix"
+    actions:
+      backport:
+        branches:
+          - version-15-hotfix
+        assignees:
+          - "{{ author }}"
+  - name: backport to version-16-hotfix
+    conditions:
+      - label="backport version-16-hotfix"
+    actions:
+      backport:
+        branches:
+          - version-16-hotfix
+        assignees:
+          - "{{ author }}"
+
+queue_rules:
+  - name: default
+    batch_size: 5
+    batch_max_wait_time: 10 min
+    merge_method: merge
+    queue_conditions: *pr_checks
+    merge_conditions: *suite_checks
+
+merge_queue:
+  max_parallel_checks: 2
+  skip_intermediate_results: true

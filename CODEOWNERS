@@ -1,0 +1,23 @@
+# Each line is a file pattern followed by one or more owners.
+
+# These owners will be the default owners for everything in
+# the repo. Unless a later match takes precedence,
+
+erpnext/accounts/               @khushi8112 @Shllokkk
+erpnext/assets/                 @khushi8112
+erpnext/selling                 @rohitwaghchaure @mihir-kandoi
+banking/                        @nikkothari22
+
+erpnext/buying/                 @rohitwaghchaure @mihir-kandoi
+erpnext/maintenance/            @rohitwaghchaure @mihir-kandoi
+erpnext/manufacturing/          @rohitwaghchaure @mihir-kandoi
+erpnext/quality_management/     @rohitwaghchaure @mihir-kandoi
+erpnext/stock/                  @rohitwaghchaure @mihir-kandoi
+erpnext/subcontracting/         @mihir-kandoi
+erpnext/projects/               @nishkagosalia
+
+erpnext/controllers/            @rohitwaghchaure @mihir-kandoi
+erpnext/patches/                @rohitwaghchaure @mihir-kandoi
+
+.github/                        @mihir-kandoi
+pyproject.toml                  @mihir-kandoi
