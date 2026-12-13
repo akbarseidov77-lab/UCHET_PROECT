@@ -1,0 +1,15 @@
+{% extends "templates/retail_portal.html" %}
+{% block page %}
+<nav class="section-grid" aria-label="Разделы магазина">
+	{% for section in sections %}
+	<section>
+		<h2>{{ section.title }}</h2>
+		<ul>
+			{% for link in section.links %}
+			<li><a href="{{ link.url }}">{{ link.label }}</a></li>
+			{% endfor %}
+		</ul>
+	</section>
+	{% endfor %}
+</nav>
+{% endblock %}

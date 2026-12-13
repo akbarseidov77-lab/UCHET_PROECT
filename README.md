@@ -1,3 +1,12 @@
+## Проект магазина одежды UCHET_PROECT
+
+- [Техническое задание](TECHNICAL_SPECIFICATION.md) и [план проекта](ROADMAP.md)
+- [Установка и запуск пилота](docs/INSTALLATION.md)
+- [Результаты этапа 2](docs/STAGE_02_REPORT.md) и [этапа 2.1](docs/STAGE_02_1_REPORT.md)
+- [API кассира](docs/CASHIER_API.md) и [отчёт о локализации](docs/STAGE_03_REPORT.md)
+
+Ниже сохранена документация ERPNext.
+
 
 <div align="center">
     <a href="https://frappe.io/erpnext">

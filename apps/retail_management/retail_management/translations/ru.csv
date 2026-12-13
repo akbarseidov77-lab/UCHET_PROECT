@@ -1,0 +1,39 @@
+Login,Вход
+Login to {0},Вход в {0}
+Email or Username,Электронная почта или имя пользователя
+Password,Пароль
+Forgot Password?,Забыли пароль?
+Logout,Выйти
+Item,Товар
+Item Group,Категория товаров
+Item Variant,Вариант товара
+Item Code,Артикул
+Item Attribute,Характеристика товара
+Warehouse,Склад
+Stock Balance,Остатки товаров
+Stock Ledger,История движения товаров
+Stock Entry,Складская операция
+Stock Reconciliation,Инвентаризация
+Material Transfer,Перемещение товаров
+Supplier,Поставщик
+Purchase Receipt,Приход товара
+Purchase Invoice,Документ закупки
+Sales Invoice,Документ продажи
+Sales Return,Возврат товара
+Point of Sale,Рабочее место кассира
+POS,Рабочее место кассира
+POS Profile,Профиль кассы
+POS Opening Entry,Открытие смены
+POS Closing Entry,Закрытие смены
+Price List,Прайс-лист
+Item Price,Цена товара
+Valuation Rate,Учётная стоимость единицы
+Cost Center,Центр затрат
+Gross Profit,Валовая прибыль
+Payment Mode,Способ оплаты
+Mode of Payment,Способ оплаты
+Barcode,Штрихкод
+Journal Entry,Бухгалтерская операция
+Email,Электронная почта
+Email is required.,Укажите электронную почту.
+Invalid Login. Try again.,Не удалось войти. Проверьте почту и пароль.

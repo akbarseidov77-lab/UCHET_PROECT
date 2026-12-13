@@ -1,0 +1,16 @@
+{
+ "doctype": "DocType",
+ "name": "Retail Sale Request",
+ "module": "Retail Management",
+ "autoname": "Prompt",
+ "engine": "InnoDB",
+ "field_order": ["fingerprint", "invoice", "result_json"],
+ "fields": [
+  {"fieldname": "fingerprint", "fieldtype": "Data", "label": "Fingerprint", "reqd": 1},
+  {"fieldname": "invoice", "fieldtype": "Link", "label": "Sales Invoice", "options": "Sales Invoice", "reqd": 1},
+  {"fieldname": "result_json", "fieldtype": "Long Text", "label": "Safe Result", "reqd": 1}
+ ],
+ "permissions": [],
+ "sort_field": "creation",
+ "sort_order": "DESC"
+}

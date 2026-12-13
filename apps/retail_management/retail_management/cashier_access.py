@@ -1,0 +1,28 @@
+"""Keep the cashier role on the narrow HTTP surface, including token-authenticated requests."""
+
+import frappe
+
+CASHIER_ROLE = "Retail Pilot Cashier"
+METHODS = {
+	"retail_management.cashier.context",
+	"retail_management.cashier.lookup",
+	"retail_management.cashier.open_shift",
+	"retail_management.cashier.close_shift",
+	"retail_management.cashier.sale",
+	"retail_management.cashier.sales",
+	"frappe.auth.get_logged_user",
+	"login",
+	"logout",
+}
+
+
+def enforce_http_boundary():
+	if frappe.session.user in ("Guest", "Administrator") or CASHIER_ROLE not in frappe.get_roles():
+		return
+	path = frappe.request.path
+	if path == "/retail-cashier" and frappe.request.method in ("GET", "HEAD"):
+		return
+	if any(path == f"/api/method/{method}" for method in METHODS):
+		return
+	frappe.flags.disable_traceback = True
+	frappe.throw("Используйте разрешённый API кассы.", frappe.PermissionError)
