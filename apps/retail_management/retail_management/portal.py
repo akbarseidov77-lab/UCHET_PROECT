@@ -55,3 +55,16 @@ def cashier_page(context):
 	authenticate(CASHIER_ROLE, "/retail-cashier")
 	context.title = "Рабочее место кассира"
 	context.csrf_token = frappe.sessions.get_csrf_token()
+
+
+def staff_page(context):
+	authenticate(OWNER_ROLE, "/retail-staff")
+	from retail_management.staff import _companies
+	from retail_management.cashier import CashierError
+
+	try:
+		_companies()
+	except CashierError:
+		frappe.throw("Раздел сотрудников недоступен.", frappe.PermissionError)
+	context.title = "Сотрудники"
+	context.csrf_token = frappe.sessions.get_csrf_token()

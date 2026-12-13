@@ -10,6 +10,7 @@ METHODS = {
 	"retail_management.cashier.close_shift",
 	"retail_management.cashier.sale",
 	"retail_management.cashier.sales",
+	"retail_management.cashier.shift_totals",
 	"frappe.auth.get_logged_user",
 	"login",
 	"logout",
@@ -19,6 +20,9 @@ METHODS = {
 def enforce_http_boundary():
 	if frappe.session.user in ("Guest", "Administrator") or CASHIER_ROLE not in frappe.get_roles():
 		return
+	if not frappe.db.get_value("User", frappe.session.user, "enabled"):
+		frappe.flags.disable_traceback = True
+		frappe.throw("Учётная запись отключена.", frappe.PermissionError)
 	path = frappe.request.path
 	if path == "/retail-cashier" and frappe.request.method in ("GET", "HEAD"):
 		return

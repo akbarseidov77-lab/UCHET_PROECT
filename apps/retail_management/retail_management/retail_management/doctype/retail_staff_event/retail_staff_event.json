@@ -1,0 +1,65 @@
+{
+ "doctype": "DocType",
+ "name": "Retail Staff Event",
+ "module": "Retail Management",
+ "engine": "InnoDB",
+ "autoname": "hash",
+ "field_order": [
+  "target_user",
+  "actor",
+  "company",
+  "outlet",
+  "action",
+  "reference_id",
+  "before_state",
+  "after_state"
+ ],
+ "fields": [
+  {
+   "fieldname": "target_user",
+   "fieldtype": "Link",
+   "label": "Target User",
+   "options": "User",
+   "search_index": 1
+  },
+  {
+   "fieldname": "actor",
+   "fieldtype": "Link",
+   "label": "Actor",
+   "options": "User"
+  },
+  {
+   "fieldname": "company",
+   "fieldtype": "Link",
+   "label": "Company",
+   "options": "Company",
+   "search_index": 1
+  },
+  {
+   "fieldname": "outlet",
+   "fieldtype": "Data",
+   "label": "Outlet"
+  },
+  {
+   "fieldname": "action",
+   "fieldtype": "Data",
+   "label": "Action"
+  },
+  {
+   "fieldname": "reference_id",
+   "fieldtype": "Data",
+   "label": "Reference Id"
+  },
+  {
+   "fieldname": "before_state",
+   "fieldtype": "Long Text",
+   "label": "Before State"
+  },
+  {
+   "fieldname": "after_state",
+   "fieldtype": "Long Text",
+   "label": "After State"
+  }
+ ],
+ "permissions": []
+}

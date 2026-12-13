@@ -1,0 +1,48 @@
+{% extends "templates/retail_portal.html" %}
+{% block page %}
+<script defer src="/assets/retail_management/retail-staff.js"></script>
+<p><a href="/retail-owner">Управление магазином</a></p>
+<section>
+	<h2>Открытые смены</h2>
+	<ul id="staff-shifts"></ul>
+	<p id="staff-no-shifts" hidden>Открытых смен нет.</p>
+</section>
+<section class="staff-panel">
+	<h2>Учётные записи кассиров</h2>
+	<div class="staff-fields">
+		<label>Имя, фамилия или почта <input id="staff-search" type="search"></label>
+		<label>Торговая точка <select id="staff-outlet"><option value="">Все точки</option></select></label>
+		<label>Доступ
+			<select id="staff-state"><option value="">Любой</option><option value="true">Активен</option><option value="false">Заблокирован</option></select>
+		</label>
+	</div>
+	<button type="button" id="staff-add">Добавить сотрудника</button>
+	<div class="staff-scroll">
+		<table class="staff-table">
+			<thead><tr><th>Сотрудник</th><th>Точка и роль</th><th>Доступ и смена</th><th>Создание и последний вход</th><th>Действия</th></tr></thead>
+			<tbody id="staff-list"></tbody>
+		</table>
+	</div>
+	<p id="staff-empty" hidden>Сотрудники не найдены.</p>
+</section>
+<dialog id="staff-editor">
+	<form id="staff-form">
+		<h2 id="staff-form-title"></h2>
+		<div class="staff-fields">
+			<label>Имя <input name="first_name" maxlength="80" required></label>
+			<label>Фамилия <input name="last_name" maxlength="80" required></label>
+			<label>Электронная почта <input name="email" type="email" required></label>
+			<label>Торговая точка <select name="outlet" required></select></label>
+			<label>Новый пароль <input name="password" minlength="12" type="password" autocomplete="new-password" required></label>
+		</div>
+		<p id="staff-form-notice" role="status"></p>
+		<button type="submit">Сохранить</button>
+		<button type="button" id="staff-cancel">Отмена</button>
+	</form>
+</dialog>
+<dialog id="staff-history">
+	<h2>История действий</h2>
+	<div id="staff-history-content"></div>
+	<button type="button" id="staff-history-close">Закрыть</button>
+</dialog>
+{% endblock %}

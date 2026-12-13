@@ -76,6 +76,8 @@ def configure():
 	owner = frappe.get_doc("User", {"email": OWNER})
 	if OWNER_ROLE not in {row.role for row in owner.roles}:
 		owner.add_roles(OWNER_ROLE)
+	ensure("User Permission", {"user": owner.name, "allow": "Company", "for_value": COMPANY},
+		apply_to_all_doctypes=1)
 	# Revoke permissions left by exploratory Stage 2 fixtures on an existing demo site.
 	for doctype in ("Item", "Item Price", "POS Profile", "Warehouse"):
 		if frappe.db.exists("Custom DocPerm", {"parent": doctype, "role": CASHIER_ROLE}):

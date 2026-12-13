@@ -9,7 +9,10 @@ from time import sleep
 
 import frappe
 from frappe.utils import flt, get_datetime, getdate, now_datetime
-from erpnext.accounts.doctype.pos_closing_entry.pos_closing_entry import make_closing_entry_from_opening
+from erpnext.accounts.doctype.pos_closing_entry.pos_closing_entry import (
+	get_session_invoices,
+	make_closing_entry_from_opening,
+)
 from erpnext.stock.get_item_details import get_price_list_rate_for
 from erpnext.stock.stock_ledger import NegativeStockError
 
@@ -35,7 +38,7 @@ def _error(code, message, status):
 	return {"error": {"code": code, "message": message}}
 
 
-def _endpoint(method, *, retry=False):
+def _endpoint(method, *, retry=False, sensitive=False):
 	def decorate(operation):
 		@wraps(operation)
 		def handle(**fields):
@@ -57,9 +60,13 @@ def _endpoint(method, *, retry=False):
 						sleep(0.04 * (attempt + 1))
 						continue
 					return _error("busy", "Касса занята. Повторите запрос с тем же ключом.", 409)
-				except Exception:
+				except Exception as exc:
 					frappe.db.rollback()
-					frappe.logger("retail_cashier").exception("Cashier operation failed: %s", operation.__name__)
+					logger = frappe.logger("retail_cashier")
+					if sensitive:
+						logger.error("Staff operation failed: %s (%s)", operation.__name__, type(exc).__name__)
+					else:
+						logger.exception("Cashier operation failed: %s", operation.__name__)
 					return _error("operation_failed", "Операция не выполнена. Обратитесь к администратору.", 500)
 
 		return frappe.whitelist(methods=[method])(handle)
@@ -76,6 +83,8 @@ def _scope(lock=False):
 	user = frappe.session.user
 	if user in ("Guest", "Administrator") or CASHIER_ROLE not in frappe.get_roles(user):
 		_fail("forbidden", "Доступно только назначенному кассиру.", 403)
+	if not frappe.db.get_value("User", user, "enabled", for_update=lock):
+		_fail("forbidden", "Учётная запись отключена.", 403)
 	assignments = frappe.get_all("POS Profile User", filters={"user": user}, pluck="parent")
 	profiles = frappe.get_all("POS Profile", filters={"name": ["in", assignments], "disabled": 0}, pluck="name")
 	if len(profiles) != 1:
@@ -162,7 +171,7 @@ def context(**fields):
 	_fields(fields)
 	profile = _scope()
 	shift = _shift(profile, must_exist=False)
-	return {"outlet": profile.name, "currency": profile.currency,
+	return {"outlet": profile.get("retail_outlet_template") or profile.name, "currency": profile.currency,
 		"payments": [row.mode_of_payment for row in profile.payments], "shift": shift.name if shift else None}
 
 
@@ -347,3 +356,13 @@ def sales(**fields):
 		order_by="posting_date desc, posting_time desc", limit=100)
 	return [{"sale": row.name, "total": row.rounded_total or row.grand_total, "currency": row.currency}
 		for row in rows if get_datetime(f"{row.posting_date} {row.posting_time}") >= shift.period_start_date]
+
+
+@_endpoint("GET")
+def shift_totals(**fields):
+	_fields(fields)
+	profile = _scope()
+	shift = _shift(profile)
+	invoices = get_session_invoices(shift.period_start_date, now_datetime(), profile.name, frappe.session.user)
+	return {"sales_count": sum(not row.is_return for row in invoices),
+		"total": sum(row.grand_total for row in invoices), "currency": profile.currency}
