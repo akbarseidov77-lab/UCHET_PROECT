@@ -58,3 +58,19 @@ Transactions inherit shared behaviour. Change it at the lowest level that covers
 - Pre-commit runs ruff (line length 110), ruff-format, prettier, eslint and a Postgres compatibility check.
 - PR description: the problem, the fix, and numbered steps to reproduce.
 - Add a patch only when existing data must change. List it in `patches.txt`.
+
+## Clothing retail project
+
+- Read [the project specification](TECHNICAL_SPECIFICATION.md), [roadmap](ROADMAP.md), [audit](docs/AUDIT.md) and [progress log](PROGRESS.md) before changing behavior. Follow the authorised stage. Record checks and distinguish source inspection, observed runtime results and pending acceptance.
+- Prefer ERPNext DocTypes, ledgers and supported Frappe hooks. Implement retail-specific features in a separate Frappe app. Document a necessary core modification, the extension points considered, and its migration and regression impact before applying it.
+- Use an isolated test site and synthetic or approved anonymised fixtures. Keep credentials, backups, site configuration containing secrets and customer data outside version control. Pin and record both app revisions when validating an installation or upgrade.
+- Within one business, assign each outlet a Warehouse, Cost Center and POS Profile with authorised users. Keep the variant catalogue and barcode namespace common to that business. Use a separate site and database per independent business.
+- Validate outlet access and sensitive fields on the server, including custom methods, reports, print and export. Keep enough test coverage to prove cashier restrictions, FIFO and linked returns, and safe retries on sales and imports.
+- Write retail-facing UI text and instructions in Russian. Version the configuration, translations and fixtures needed to reproduce the workflow on a clean test site.
+- For project branches, follow the repository's actual default branch and review workflow. The develop and backport instructions above apply to upstream ERPNext submissions.
+
+### GitHub delivery for UCHET_PROECT
+
+- After each task, review and test the changes. Create a separate branch from the latest developed project commit so that earlier approved work remains in its history.
+- Check the files for secrets and private data, commit the changes, push the branch normally and open a pull request. Provide links to the branch, commit and pull request.
+- Merge into `main` only with explicit user permission. Never force-push. If the environment cannot push or create the pull request, leave the tested changes ready in Codex and report the exact blocker.

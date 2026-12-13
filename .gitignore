@@ -23,3 +23,7 @@ node_modules/
 # Banking SPA
 erpnext/public/banking
 erpnext/www/banking.html
+# Local retail configuration and Python build output
+/ops/retail/retail.env
+/apps/retail_management/dist/
+/apps/retail_management/*.egg-info/

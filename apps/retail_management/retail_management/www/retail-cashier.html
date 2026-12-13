@@ -1,0 +1,25 @@
+{% extends "templates/retail_portal.html" %}
+{% block page %}
+<div class="section-grid" id="retail-cashier">
+	<section>
+		<h2>Торговая точка и смена</h2>
+		<p id="retail-shift" role="status">Загружаем состояние смены…</p>
+	</section>
+	<section>
+		<h2>Поиск товара</h2>
+		<form id="retail-search">
+			<label for="retail-query">Артикул или штрихкод</label>
+			<div class="search-row">
+				<input required id="retail-query" maxlength="140" autocomplete="off">
+				<button>Найти</button>
+			</div>
+		</form>
+		<div id="retail-product" role="status"></div>
+	</section>
+	<section>
+		<h2>Мои продажи</h2>
+		<ul id="retail-sales" hidden></ul>
+		<p id="retail-sales-empty" role="status">Загружаем продажи…</p>
+	</section>
+</div>
+{% endblock %}
