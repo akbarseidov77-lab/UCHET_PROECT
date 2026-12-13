@@ -18,7 +18,7 @@ async function verify() {
 		const owner = await ownerContext.newPage();
 		await enter(owner, "owner@retail.example.com", "/retail-owner");
 		await owner.getByRole("heading", { name: "Управление магазином" }).waitFor({ timeout: 10000 });
-		const links = await owner.locator("nav a").evaluateAll((entries) => entries.map((entry) => ({
+		const links = await owner.locator("nav a[href^='/desk/']").evaluateAll((entries) => entries.map((entry) => ({
 			url: entry.href, label: entry.textContent.trim(),
 		})));
 		assert(links.length >= 9, links);

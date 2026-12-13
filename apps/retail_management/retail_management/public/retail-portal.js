@@ -46,7 +46,8 @@ if (document.querySelector("#retail-cashier")) {
 				empty.textContent = "Продажи появятся после открытия смены.";
 				return;
 			}
-			const rows = await cashier("sales");
+			const [rows, totals] = await Promise.all([cashier("sales"), cashier("shift_totals")]);
+			shiftText.textContent += " · Оборот: " + currency(totals.total, totals.currency);
 			for (const row of rows) {
 				const item = document.createElement("li");
 				item.textContent = row.sale + " · " + currency(row.total, row.currency);
