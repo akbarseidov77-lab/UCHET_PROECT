@@ -63,10 +63,13 @@ def _receipt_store(doc, *, lock=False):
 	return _store(doc.company, store, lock=lock)
 
 
-def _id(company, key, operation, data):
+def _id(company, key, operation, data, *, namespace=None):
 	if not isinstance(key, str) or not re.fullmatch(r"[A-Za-z0-9_-]{16,80}", key):
 		_fail("invalid_key", "Передайте ключ операции длиной от 16 до 80 символов.")
-	return _hash([frappe.session.user, company, key]), _hash([operation, data])
+	scope = [frappe.session.user, company, key]
+	if namespace:
+		scope.insert(0, namespace)
+	return _hash(scope), _hash([operation, data])
 
 
 def _previous(identity):
@@ -274,7 +277,7 @@ def save_receipt(**fields):
 	else:
 		doc = frappe.new_doc("Purchase Receipt")
 	doc.update({"company": company, "supplier": supplier.name, "set_warehouse": store.warehouse,
-		"posting_date": date, "posting_time": now_datetime().time().replace(microsecond=0),
+		"posting_date": date, "posting_time": now_datetime().time(),
 		"set_posting_time": 1, "supplier_delivery_note": _input(fields["delivery_note"], 100, optional=True),
 		"currency": frappe.db.get_value("Company", company, "default_currency"), "conversion_rate": 1,
 		"items": _lines(fields["items"], store)})
@@ -426,7 +429,7 @@ def return_goods(**fields):
 	with _posting_permissions():
 		returned = make_purchase_return(receipt.name)
 	_return_lines(returned, "purchase_receipt_item", quantities)
-	returned.update({"posting_date": date, "posting_time": now_datetime().time().replace(microsecond=0),
+	returned.update({"posting_date": date, "posting_time": now_datetime().time(),
 		"set_posting_time": 1, "remarks": reason, "supplier_delivery_note": None})
 	_save(returned, submit=True)
 	credit = _credit(original, returned, quantities, reason) if original else None

@@ -84,3 +84,44 @@ dialog::backdrop { background: #17253080; }
 #purchase-directory form {
 	margin-block: .8rem;
 }
+
+#inventory-app {
+	min-width: 0;
+}
+
+#inventory-app [hidden],
+#inv-dialog [hidden] {
+	display: none;
+}
+
+#inv-nav [aria-current="page"] {
+	background: #e5f2f0;
+	color: #075d5c;
+}
+
+#inv-body input[type="number"] {
+	max-width: 9rem;
+}
+
+#inv-body form + form {
+	margin-block-start: .75rem;
+}
+
+#inv-dialog {
+	width: min(48rem, 94vw);
+}
+
+#inv-dialog input:focus-visible,
+#inventory-app select:focus-visible {
+	outline: 3px solid #ae5102;
+	outline-offset: 3px;
+}
+
+main:has(#inventory-app) {
+	max-width: 98rem;
+	padding-inline: clamp(1rem, 3vw, 2.5rem);
+}
+
+#inv-body .catalog-thumb {
+	margin-bottom: .35rem;
+}

@@ -44,3 +44,10 @@ Item Template,Модель товара
 Retail Catalog,Розничный каталог
 Retail Purchase Manager,Управляющий закупками
 Retail Purchase Request,Запрос операции закупки
+Retail Inventory Manager,Уполномоченный сотрудник склада
+Retail Inventory Count,Черновик инвентаризации
+Retail Stock Minimum,Минимальный остаток по точке
+Material Receipt,Оприходование товара
+Material Issue,Списание товара
+Opening Stock,Начальный остаток
+Stock Ageing,Возраст запасов

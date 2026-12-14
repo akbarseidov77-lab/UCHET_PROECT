@@ -1,0 +1,34 @@
+{
+ "doctype": "DocType",
+ "name": "Retail Stock Minimum",
+ "module": "Retail Management",
+ "autoname": "Prompt",
+ "engine": "InnoDB",
+ "field_order": [
+  "store",
+  "sku",
+  "minimum"
+ ],
+ "fields": [
+  {
+   "fieldname": "store",
+   "fieldtype": "Link",
+   "label": "Торговая точка",
+   "options": "Retail Store"
+  },
+  {
+   "fieldname": "sku",
+   "fieldtype": "Link",
+   "label": "Артикул",
+   "options": "Item"
+  },
+  {
+   "fieldname": "minimum",
+   "fieldtype": "Int",
+   "label": "Минимальный остаток"
+  }
+ ],
+ "permissions": [],
+ "sort_field": "creation",
+ "sort_order": "DESC"
+}
