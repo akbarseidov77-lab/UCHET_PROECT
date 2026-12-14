@@ -5,11 +5,14 @@ OUTLET_FIELD = "retail_outlet_template"
 
 
 def install():
+	from retail_management.store_model import migrate
+
 	if not frappe.db.exists("Custom Field", {"dt": "POS Profile", "fieldname": OUTLET_FIELD}):
 		create_custom_fields({"POS Profile": [{
 			"fieldname": OUTLET_FIELD, "label": "Базовый профиль торговой точки",
 			"fieldtype": "Link", "options": "POS Profile", "insert_after": "warehouse", "read_only": 1,
 		}]})
+	migrate()
 
 
 def after_install():

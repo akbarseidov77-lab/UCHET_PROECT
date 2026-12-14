@@ -12,3 +12,27 @@ role_home_page = {
 	"Retail Pilot Cashier": "/retail-cashier",
 	"Retail Store Owner": "/retail-owner",
 }
+
+doc_events = {
+	"POS Opening Entry": {"before_submit": "retail_management.store_documents.verify_posting"},
+	"POS Invoice": {"before_submit": "retail_management.store_documents.verify_posting"},
+	"Sales Invoice": {
+		"before_validate": "retail_management.store_documents.assign_cost_centers",
+		"before_submit": "retail_management.store_documents.verify_posting",
+	},
+	"Stock Entry": {
+		"before_validate": "retail_management.store_documents.assign_cost_centers",
+		"before_submit": "retail_management.store_documents.verify_posting",
+		"on_trash": "retail_management.store_documents.retain_transfer",
+	},
+	"Purchase Receipt": {
+		"before_validate": "retail_management.store_documents.assign_cost_centers",
+		"before_submit": "retail_management.store_documents.verify_posting",
+	},
+	"Purchase Invoice": {
+		"before_validate": "retail_management.store_documents.assign_cost_centers",
+		"before_submit": "retail_management.store_documents.verify_posting",
+	},
+	"Delivery Note": {"before_submit": "retail_management.store_documents.verify_posting"},
+	"Stock Reconciliation": {"before_submit": "retail_management.store_documents.verify_posting"},
+}

@@ -56,6 +56,8 @@ def _authorize_target(user, companies, *, lock=False):
 
 
 def _template(name, companies):
+	from retail_management.store_model import ensure_active
+
 	profile = frappe.db.get_value("POS Profile", _text(name),
 		["name", "company", "warehouse", "disabled", "update_stock", OUTLET_FIELD], as_dict=True)
 	if (not profile or profile.company not in companies or profile.disabled or not profile.update_stock
@@ -63,6 +65,8 @@ def _template(name, companies):
 		or not frappe.db.exists("Warehouse", {"name": profile.warehouse, "company": profile.company,
 			"is_group": 0, "disabled": 0})):
 		_fail("forbidden", "Торговая точка недоступна.", 403)
+	frappe.db.get_value("Warehouse", profile.warehouse, "name", for_update=True)
+	ensure_active(profile.warehouse, lock=True)
 	return profile
 
 
@@ -204,6 +208,11 @@ def access(**fields):
 		_fail("invalid_fields", "Укажите состояние учётной записи.")
 	doc, profile = _authorize_target(_text(fields["user"]), _companies(), lock=True)
 	before = _snapshot(doc, profile)
+	if fields["enabled"]:
+		from retail_management.store_model import ensure_active
+
+		frappe.db.get_value("Warehouse", profile.warehouse, "name", for_update=True)
+		ensure_active(profile.warehouse, lock=True)
 	if before["enabled"] == fields["enabled"]:
 		return {"saved": True}
 	doc.enabled = int(fields["enabled"])
@@ -238,6 +247,13 @@ def listing(**fields):
 	companies = _companies()
 	outlets = frappe.get_all("POS Profile", filters={"company": ["in", companies], OUTLET_FIELD: ["is", "not set"],
 		"disabled": 0, "update_stock": 1}, fields=["name", "company"], order_by="name")
+	from retail_management.store_model import STORE
+
+	stores = {row.pos_template: row for row in frappe.get_all(STORE, filters={"company": ["in", companies]},
+		fields=["pos_template", "store_name", "active"])}
+	for outlet in outlets:
+		outlet.label = stores[outlet.name].store_name if outlet.name in stores else outlet.name
+	outlets = [outlet for outlet in outlets if outlet.name not in stores or stores[outlet.name].active]
 	users = frappe.get_all("Has Role", filters={"role": CASHIER_ROLE, "parenttype": "User"}, pluck="parent")
 	roles, profiles = defaultdict(set), defaultdict(list)
 	for row in frappe.get_all("Has Role", filters={"parent": ["in", users], "parenttype": "User"},
@@ -264,6 +280,8 @@ def listing(**fields):
 		staff.append({**_snapshot(doc, profiles[doc.name][0]), "user": doc.name, "email": doc.email,
 			"created": doc.creation, "first_name": doc.first_name, "last_name": doc.last_name,
 			"last_login": doc.last_login, "shift": doc.name in open_users})
+		outlet = staff[-1]["outlet"]
+		staff[-1]["outlet_label"] = stores[outlet].store_name if outlet in stores else outlet
 	return {"outlets": outlets, "staff": staff}
 
 

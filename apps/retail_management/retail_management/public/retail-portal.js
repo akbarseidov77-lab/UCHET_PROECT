@@ -41,7 +41,7 @@ if (document.querySelector("#retail-cashier")) {
 	async function loadShift() {
 		try {
 			const state = await cashier("context");
-			shiftText.textContent = state.outlet + (state.shift ? " · Смена открыта" : " · Смена не открыта");
+			shiftText.textContent = (state.outlet_label || state.outlet) + (state.shift ? " · Смена открыта" : " · Смена не открыта");
 			if (!state.shift) {
 				empty.textContent = "Продажи появятся после открытия смены.";
 				return;

@@ -50,7 +50,7 @@ function renderStaff() {
 		const row = staffTable.insertRow();
 		for (const value of [
 			person.name + " · " + person.email,
-			person.outlet + " · Кассир",
+			(person.outlet_label || person.outlet) + " · Кассир",
 			(person.enabled ? "Активен" : "Заблокирован") + " · " + (person.shift ? "Смена открыта" : "Смена закрыта"),
 			dateTime(person.created) + " / " + dateTime(person.last_login),
 		]) {
@@ -78,14 +78,14 @@ function renderStaff() {
 async function loadStaff() {
 	const [listing, shifts] = await Promise.all([staffRpc("listing"), staffRpc("shifts")]);
 	directory = listing.staff;
-	const previous = staffOutlet.value;
+	const previous = staffOutlet.value || new URLSearchParams(location.search).get("outlet") || "";
 	staffOutlet.replaceChildren(new Option("Все точки", ""));
 	staffFields.outlet.replaceChildren();
 	for (const outlet of listing.outlets) {
-		staffOutlet.add(new Option(outlet.name, outlet.name));
-		staffFields.outlet.add(new Option(outlet.name + " · " + outlet.company, outlet.name));
+		staffOutlet.add(new Option(outlet.label || outlet.name, outlet.name));
+		staffFields.outlet.add(new Option((outlet.label || outlet.name) + " · " + outlet.company, outlet.name));
 	}
-	staffOutlet.value = previous;
+	staffOutlet.value = [...staffOutlet.options].some((option) => option.value === previous) ? previous : "";
 	renderStaff();
 	const shiftsList = document.querySelector("#staff-shifts");
 	shiftsList.replaceChildren();
