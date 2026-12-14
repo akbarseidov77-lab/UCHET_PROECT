@@ -17,6 +17,12 @@ role_home_page = {
 }
 
 doc_events = {
+	"Item Price": {
+		"before_validate": "retail_management.pos_pricing.lock_price_item",
+		"on_trash": "retail_management.pos_pricing.lock_price_item",
+		"before_rename": "retail_management.pos_pricing.lock_price_item",
+	},
+	"POS Closing Entry": {"before_validate": "retail_management.pos.lock_closing_outlet"},
 	"Purchase Order": {"before_submit": "retail_management.purchase_schema.verify_supplier"},
 	"Item": {"before_validate": "retail_management.barcodes.protect_codes",
 		"before_rename": "retail_management.catalog_documents.protect_sku",
@@ -60,3 +66,5 @@ for stock_doctype in (
 	"Purchase Invoice", "Delivery Note", "Stock Reconciliation",
 ):
 	doc_events[stock_doctype]["before_cancel"] = "retail_management.store_documents.lock_for_cancellation"
+
+scheduler_events = {"daily": ["retail_management.pos.purge_quotes"]}

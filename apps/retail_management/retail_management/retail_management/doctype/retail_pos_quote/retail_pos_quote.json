@@ -1,0 +1,15 @@
+{
+ "doctype": "DocType",
+ "name": "Retail POS Quote",
+ "module": "Retail Management",
+ "autoname": "hash",
+ "engine": "InnoDB",
+ "field_order": ["scope_key", "shift", "basket_hash", "snapshot"],
+ "fields": [
+  {"fieldname": "scope_key", "fieldtype": "Data", "label": "Sale scope key", "reqd": 1},
+  {"fieldname": "shift", "fieldtype": "Link", "options": "POS Opening Entry", "label": "Shift", "reqd": 1},
+  {"fieldname": "basket_hash", "fieldtype": "Data", "label": "Basket fingerprint", "reqd": 1},
+  {"fieldname": "snapshot", "fieldtype": "Long Text", "label": "Approved prices", "reqd": 1}
+ ],
+ "permissions": []
+}

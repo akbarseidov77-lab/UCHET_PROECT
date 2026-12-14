@@ -168,10 +168,10 @@ async function run() {
 		for (const path of ["/retail-labels", pdfUrl, "/api/resource/Purchase%20Receipt"]) {
 			assert.equal(await cashier.evaluate(async (url) => (await fetch(url)).status, path), 403);
 		}
-		await cashier.locator("#retail-query").fill(code);
-		await cashier.locator("#retail-query").press("Enter");
-		await cashier.locator("#retail-product").getByText(/Учебная коллекция/).first().waitFor();
-		assert.ok((await cashier.locator("#retail-product").innerText()).includes("В наличии: 3"));
+		await cashier.locator("#pos-query").fill(code);
+		await cashier.locator("#pos-query").press("Enter");
+		await cashier.locator("#pos-products").getByText(/Учебная коллекция/).first().waitFor();
+		assert.match(await cashier.locator("#pos-products").innerText(), /В наличии 3/);
 		console.log("PASS 16, 17, 18, 22 Chromium: код, печать, переоценка, суффиксы, подсчёт и граница кассы");
 	} finally {
 		await browser.close();

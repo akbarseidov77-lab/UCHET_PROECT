@@ -10,7 +10,7 @@ import requests
 from frappe.utils import add_to_date, now_datetime
 from frappe.utils.password import set_encrypted_password
 
-from retail_management.acceptance import accounts, basket
+from retail_management.acceptance import accounts, approved, basket
 from retail_management.cashier_access import CASHIER_ROLE
 from retail_management.checks import STORES, balance, receive, run as fifo
 from retail_management.demo import ADMIN, MODES, OWNER, PRICE_LIST, ensure, require_demo
@@ -49,6 +49,11 @@ def _cookie(session, origin, email, password, page, title):
 
 
 def _rpc(session, origin, method, data=None, *, query=None, code=200):
+	if method == "cashier.sale" and data is not None and set(data) == {"key", "payment", "items"}:
+		if code == 200:
+			data = approved(session, origin, data)
+		elif code in (404, 409):
+			return _rpc(session, origin, "cashier.quote", data, code=code)
 	url = origin + "/api/method/retail_management." + method
 	response = (session.get(url, params=query, timeout=25) if data is None else
 		session.post(url, json=data, timeout=25))
@@ -123,7 +128,8 @@ def run(port=8300):
 		assert balance(sku, STORES[0]) == 3
 		for session, invoice, user, opening in zip((a, b), invoices, users, opens, strict=True):
 			assert [row["sale"] for row in _rpc(session, origin, "cashier.sales")] == [invoice]
-			assert _rpc(session, origin, "cashier.shift_totals") == {"sales_count": 1, "total": 3900, "currency": "RUB"}
+			summary = _rpc(session, origin, "cashier.shift_totals")
+			assert (summary["sales_count"], summary["total"], summary["currency"]) == (1, 3900, "RUB")
 			assert frappe.db.get_value("Sales Invoice", invoice, "owner") == user
 			assert frappe.db.get_value("POS Opening Entry", opening, "user") == user
 		live = [row for row in _rpc(owner, origin, "staff.shifts") if row["user"] in users]

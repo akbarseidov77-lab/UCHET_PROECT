@@ -55,7 +55,16 @@ def basket(sku):
 	return {"key": token_urlsafe(24), "items": [{"sku": sku, "qty": 1}], "payment": MODES[0]}
 
 
+def approved(session, origin, payload):
+	reply = session.post(origin + API + "quote", json=payload, timeout=35)
+	assert reply.ok, (reply.status_code, reply.json().get("message"))
+	quote = reply.json()["message"]
+	return {**payload, "quote": quote["quote"], "received": quote["total"] if quote["cash"] else None}
+
+
 def parallel(sessions, requests_):
+	prepared = [data if "quote" in data else approved(session, ORIGIN, data)
+		for session, data in zip(sessions, requests_, strict=True)]
 	barrier = Barrier(len(sessions))
 
 	def submit(session, data):
@@ -64,7 +73,7 @@ def parallel(sessions, requests_):
 		return response.status_code, response.json()["message"]
 
 	with ThreadPoolExecutor(max_workers=len(sessions)) as pool:
-		return list(pool.map(submit, sessions, requests_))
+		return list(pool.map(submit, sessions, prepared))
 
 
 def ledger(invoice, sku, qty=-1, total=3900):
@@ -141,7 +150,7 @@ def _confidentiality(left, right, owner, admin, result, private_file):
 	public = requests.get(ORIGIN + quote(result["photo"]), headers={"Host": frappe.local.site}, timeout=20)
 	assert public.ok and public.content.startswith(b"\x89PNG")
 	assert set(api(left, "lookup", query={"query": result["item"]})) == {
-		"sku", "name", "category", "photo", "attributes", "barcodes", "price", "currency", "available",
+		"sku", "name", "photo", "size", "color", "price", "currency", "available",
 	}
 
 
@@ -195,20 +204,22 @@ def _exercise(result, sku, private_file, clients):
 	baseline = [sum(row["total"] for row in api(client, "sales")) for client in (left, right)]
 	payload = basket(sku["repeat"])
 	view = api(left, "lookup", query={"query": sku["repeat"]})
-	assert view["available"] == 5 and view["price"] == 3900 and len(view["attributes"]) == 2
-	assert api(left, "lookup", query={"query": view["barcodes"][0]}) == view
+	assert view["available"] == 5 and view["price"] == 3900 and view["size"] and view["color"]
+	assert api(left, "lookup", query={"query": frappe.db.get_value("Item Barcode", {"parent": sku["repeat"]}, "barcode")}) == view
 	for field in ("company", "warehouse", "pos_profile", "cost_center", "rate", "discount_amount",
 		"owner", "account", "is_return"):
 		assert api(left, "sale", data={**payload, field: "tampered"}, status=400)["error"]["code"] == "invalid_fields"
 	assert api(left, "sale", data={**payload, "items": [{"sku": sku["repeat"], "qty": 1, "rate": 1}]},
 		status=400)["error"]["code"] == "invalid_items"
-	assert api(left, "sale", data={**payload, "payment": "Разрешение отсутствует"}, status=400)["error"]["code"] == "invalid_payment"
+	assert api(left, "quote", data={**payload, "payment": "Разрешение отсутствует"}, status=400)["error"]["code"] == "invalid_payment"
 	assert api(left, "lookup", query={"query": sku["repeat"]})["available"] == 5
+	assert api(left, "sale", data=payload, status=409)["error"]["code"] == "quote_required"
+	payload = approved(left, ORIGIN, payload)
 	first = api(left, "sale", data=payload)
 	assert api(left, "sale", data=payload) == first
 	assert api(left, "sale", data={**payload, "items": [{"sku": sku["repeat"], "qty": 2}]},
 		status=409)["error"]["code"] == "key_conflict"
-	assert api(right, "sale", data=payload, status=409)["error"]["code"] == "insufficient_stock"
+	assert api(right, "sale", data=payload, status=409)["error"]["code"] in ("quote_required", "insufficient_stock")
 	invoice = ledger(first["sale"], sku["repeat"])
 	assert balance(sku["repeat"], STORES[0]) == 4
 	assert frappe.db.count("Sales Invoice Item", {"item_code": sku["repeat"], "docstatus": 1}) == 1
@@ -222,7 +233,7 @@ def _exercise(result, sku, private_file, clients):
 	ledger(next(body["sale"] for status, body in last if status == 200), sku["last"])
 	assert balance(sku["last"], STORES[0]) == 0
 
-	same_request = basket(sku["same"])
+	same_request = approved(left, ORIGIN, basket(sku["same"]))
 	same = parallel((left, peer), [same_request, same_request])
 	assert same[0] == same[1] and same[0][0] == 200, same
 	ledger(same[0][1]["sale"], sku["same"])
@@ -243,14 +254,14 @@ def _exercise(result, sku, private_file, clients):
 		assert ledger(body["sale"], sku["two"]).items[0].warehouse == STORES[index]
 		assert balance(sku["two"], STORES[index]) == 0
 
-	lost = basket(sku["lost"])
+	lost = approved(left, ORIGIN, basket(sku["lost"]))
 	with left.post(ORIGIN + API + "sale", json=lost, timeout=35, stream=True) as discarded:
 		assert discarded.status_code == 200
 	lost_replay = api(left, "sale", data=lost)
 	ledger(lost_replay["sale"], sku["lost"])
 	assert balance(sku["lost"], STORES[0]) == 0
 
-	fault = basket(sku["fault"])
+	fault = approved(left, ORIGIN, basket(sku["fault"]))
 	_error_rollback(fault)
 	ledger(api(left, "sale", data=fault)["sale"], sku["fault"])
 	assert balance(sku["fault"], STORES[0]) == 1

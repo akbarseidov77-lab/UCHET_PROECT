@@ -1,25 +1,73 @@
 {% extends "templates/retail_portal.html" %}
 {% block page %}
-<div class="section-grid" id="retail-cashier">
-	<section>
-		<h2>Торговая точка и смена</h2>
-		<p id="retail-shift" role="status">Загружаем состояние смены…</p>
+<link rel="stylesheet" href="/assets/retail_management/retail-pos.css">
+<script defer src="/assets/retail_management/retail-pos.js"></script>
+<div id="retail-cashier">
+	<section class="pos-context" aria-label="Торговая точка и смена">
+		<div><strong id="pos-outlet"></strong><p id="pos-identity"></p></div>
+		<div class="pos-context-actions">
+			<span id="pos-shift" role="status">Загружаем состояние кассы…</span>
+			<button id="pos-open" type="button" hidden>Открыть смену</button>
+			<button id="pos-close" type="button" hidden>Закрыть смену</button>
+		</div>
 	</section>
-	<section>
-		<h2>Поиск товара</h2>
-		<form id="retail-search">
-			<label for="retail-query">Артикул или штрихкод</label>
+	<p id="pos-offline" class="pos-alert" role="status" hidden>Нет связи с сервером. Корзина сохранена.</p>
+	<section id="pos-pending" class="pos-alert" hidden>
+		<strong>Проверяем результат предыдущей продажи</strong>
+		<p id="pos-pending-message"></p>
+		<button id="pos-recover" type="button">Проверить результат</button>
+	</section>
+	<div class="pos-workspace">
+		<section class="pos-products">
+			<h2>Товары</h2>
+			<form id="pos-search">
+				<label for="pos-query">Название, артикул или штрихкод</label>
+				<div class="search-row">
+					<input type="search" id="pos-query" autocomplete="off" maxlength="140" required>
+					<button type="submit">Найти</button>
+				</div>
+			</form>
+			<label for="pos-scan">Сканирование штрихкода</label>
 			<div class="search-row">
-				<input required id="retail-query" maxlength="140" autocomplete="off">
-				<button>Найти</button>
+				<input id="pos-scan" autocomplete="off" maxlength="140">
+				<button id="pos-scan-add" type="button">Добавить по коду</button>
 			</div>
-		</form>
-		<div id="retail-product" role="status"></div>
-	</section>
-	<section>
+			<div id="pos-products" class="pos-product-list"></div>
+			<div class="pos-actions" id="pos-product-pages" hidden>
+				<button type="button" id="pos-products-prev">Назад</button>
+				<button type="button" id="pos-products-next">Далее</button>
+			</div>
+		</section>
+		<section class="pos-cart">
+			<div class="pos-cart-header"><h2>Корзина</h2><button type="button" id="pos-clear">Очистить</button></div>
+			<p id="pos-empty">Отсканируйте товар или добавьте его из поиска.</p>
+			<div id="pos-cart-lines"></div>
+			<footer class="pos-checkout">
+				<div><span id="pos-quantity">0 шт.</span> <strong id="pos-total">0 ₽</strong></div>
+				<label for="pos-payment">Способ оплаты</label>
+				<select id="pos-payment"></select>
+				<button type="button" id="pos-checkout">Проверить и оплатить</button>
+			</footer>
+		</section>
+	</div>
+	<section class="pos-history">
 		<h2>Мои продажи</h2>
-		<ul id="retail-sales" hidden></ul>
-		<p id="retail-sales-empty" role="status">Загружаем продажи…</p>
+		<p id="pos-totals"></p>
+		<div id="pos-payment-totals"></div>
+		<label for="pos-history-shift">Кассовая смена</label>
+		<select id="pos-history-shift"><option value="">Текущая</option></select>
+		<button type="button" id="pos-more-shifts" hidden>Ещё смены</button>
+		<div id="pos-history"></div>
+		<div class="pos-actions" id="pos-history-pages" hidden>
+			<button type="button" id="pos-history-prev">Назад</button>
+			<button type="button" id="pos-history-next">Далее</button>
+		</div>
 	</section>
 </div>
+<dialog id="pos-dialog" aria-labelledby="pos-dialog-title">
+	<h2 id="pos-dialog-title"></h2>
+	<p id="pos-dialog-error" class="pos-alert" role="alert" hidden></p>
+	<div id="pos-dialog-content"></div>
+	<div id="pos-dialog-actions" class="pos-actions"></div>
+</dialog>
 {% endblock %}

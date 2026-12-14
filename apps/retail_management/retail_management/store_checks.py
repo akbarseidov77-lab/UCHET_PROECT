@@ -13,9 +13,9 @@ import frappe
 from frappe.utils import nowdate
 from erpnext.accounts.doctype.sales_invoice.mapper import make_sales_return
 
-from retail_management.acceptance import accounts, basket
+from retail_management.acceptance import accounts, approved, basket
 from retail_management.checks import STORES, account_net, balance, receive, run as fifo, submit
-from retail_management.demo import ADMIN, CASHIERS, COMPANY, MODES, OWNER, PRICE_LIST, ensure, require_demo
+from retail_management.demo import ADMIN, CASHIERS, COMPANY, OWNER, PRICE_LIST, ensure, require_demo
 from retail_management.staff_checks import _cookie, _origin, _rpc, _session
 from retail_management.store_model import MANAGER, STORE
 
@@ -32,6 +32,7 @@ def _ledger_type(document, root_type):
 
 
 def _concurrent(owner, cashier, origin, move, sale):
+	sale = approved(cashier, origin, sale)
 	barrier = Barrier(2)
 
 	def send(client, method, request):
