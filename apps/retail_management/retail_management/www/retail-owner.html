@@ -1,6 +1,7 @@
 {% extends "templates/retail_portal.html" %}
 {% block page %}
 <nav class="section-grid" aria-label="Разделы магазина">
+	<section><h2>Товары</h2><ul><li><a href="/retail-catalog">Каталог товаров</a></li></ul></section>
 	<section><h2>Торговые точки</h2><ul><li><a href="/retail-stores">Управление торговыми точками</a></li></ul></section>
 	<section><h2>Сотрудники</h2><ul><li><a href="/retail-staff">Управление сотрудниками</a></li></ul></section>
 	{% for section in sections %}

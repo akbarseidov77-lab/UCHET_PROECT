@@ -7,7 +7,6 @@ from retail_management.localization import OWNER_ROLE
 
 OWNER_SECTIONS = (
 	("Продажи", ("Sales Invoice", "Документы продажи и возвраты")),
-	("Товары", ("Item", "Каталог товаров"), ("Item Group", "Категории"), ("Item Price", "Цены товаров")),
 	("Закупки", ("Purchase Receipt", "Приходы товара"), ("Purchase Invoice", "Документы закупки")),
 	("Склад и остатки", ("Stock Entry", "Складские операции"), ("Stock Balance", "Остатки товаров", "report"),
 		("Stock Ledger", "История движения товаров", "report")),

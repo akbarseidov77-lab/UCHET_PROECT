@@ -28,3 +28,46 @@ img { width: 5rem; aspect-ratio: 1; object-fit: contain; }
 dialog { border: 1px solid #dbe5e8; border-radius: .8rem; max-width: min(46rem, 95vw); max-height: 84vh; padding: 1.3rem; }
 dialog::backdrop { background: #17253080; }
 .staff-fields label[hidden] { display: none; }
+
+.catalog-actions {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: .5rem;
+	margin-block: .75rem;
+}
+
+.catalog-photo-button {
+	padding: 0;
+	background: transparent;
+}
+
+.catalog-thumb {
+	width: 3.25rem;
+	height: 3.25rem;
+	object-fit: cover;
+	border-radius: .3rem;
+	display: block;
+}
+
+#catalog-hero .catalog-thumb {
+	width: min(12rem, 50vw);
+	height: min(12rem, 50vw);
+}
+
+#catalog-full-image {
+	display: block;
+	max-width: min(85vw, 48rem);
+	max-height: 75vh;
+	object-fit: contain;
+	margin-block-end: .75rem;
+}
+
+#catalog-editor-extra table input {
+	min-width: 7rem;
+	width: 100%;
+}
+
+.catalog-actions[hidden] {
+	display: none;
+}

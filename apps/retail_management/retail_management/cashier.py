@@ -127,11 +127,13 @@ def _shift(profile, *, must_exist=True):
 
 
 def _product(profile, code):
+	from retail_management.catalog_schema import ARCHIVED
+
 	item = frappe.db.get_value("Item", code,
 		["name", "item_name", "item_group", "image", "stock_uom", "is_stock_item", "is_sales_item",
-			"disabled", "has_variants", "has_serial_no", "has_batch_no"], as_dict=True)
+			"disabled", "has_variants", "has_serial_no", "has_batch_no", "variant_of", ARCHIVED], as_dict=True)
 	if (not item or item.disabled or not item.is_stock_item or not item.is_sales_item or item.has_variants
-		or item.has_serial_no or item.has_batch_no):
+		or item.has_serial_no or item.has_batch_no or item.get(ARCHIVED)):
 		_fail("item_unavailable", "Товар не найден или недоступен для продажи.", 404)
 	if profile.item_groups:
 		group = frappe.db.get_value("Item Group", item.item_group, ["lft", "rgt"], as_dict=True)
@@ -192,8 +194,11 @@ def lookup(**fields):
 	item = _product(profile, code)
 	attrs = frappe.get_all("Item Variant Attribute", filters={"parent": code, "parenttype": "Item"},
 		fields=["attribute", "attribute_value"])
-	photo = item.image if item.image and item.image.startswith("/files/") and frappe.db.exists(
-		"File", {"file_url": item.image, "is_private": 0}) else None
+	from retail_management.catalog_photos import approved_urls
+
+	fallback = frappe.db.get_value("Item", item.variant_of, "image") if item.variant_of else None
+	approved = approved_urls((item.image, fallback))
+	photo = next((url for url in (item.image, fallback) if url in approved), None)
 	return {"sku": code, "name": item.item_name, "category": item.item_group, "photo": photo,
 		"attributes": attrs, "barcodes": frappe.get_all("Item Barcode", filters={"parent": code},
 			pluck="barcode"), "price": _price(profile, item, 1), "currency": profile.currency,
