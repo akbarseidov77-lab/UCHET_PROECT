@@ -10,10 +10,9 @@ from time import sleep
 import frappe
 from frappe.utils import flt, get_datetime, getdate, now_datetime
 from erpnext.accounts.doctype.pos_closing_entry.pos_closing_entry import (
-	get_session_invoices,
+	build_invoice_query,
 	make_closing_entry_from_opening,
 )
-from erpnext.stock.get_item_details import get_price_list_rate_for
 from erpnext.stock.stock_ledger import NegativeStockError
 
 from retail_management.cashier_access import CASHIER_ROLE
@@ -23,19 +22,19 @@ STOCK_ERROR = "На этой торговой точке недостаточн�
 
 
 class CashierError(Exception):
-	def __init__(self, code, message, status=400):
+	def __init__(self, code, message, status=400, data=None):
 		super().__init__(message)
-		self.code, self.status = code, status
+		self.code, self.status, self.data = code, status, data
 
 
 def _fail(code, message, status=400):
 	raise CashierError(code, message, status)
 
 
-def _error(code, message, status):
+def _error(code, message, status, data=None):
 	frappe.clear_messages()
 	frappe.local.response["http_status_code"] = status
-	return {"error": {"code": code, "message": message}}
+	return {"error": {"code": code, "message": message, **(data or {})}}
 
 
 def _endpoint(method, *, retry=False, sensitive=False):
@@ -50,7 +49,7 @@ def _endpoint(method, *, retry=False, sensitive=False):
 					return result
 				except CashierError as exc:
 					frappe.db.rollback()
-					return _error(exc.code, str(exc), exc.status)
+					return _error(exc.code, str(exc), exc.status, exc.data)
 				except NegativeStockError:
 					frappe.db.rollback()
 					return _error("insufficient_stock", STOCK_ERROR, 409)
@@ -96,7 +95,11 @@ def _scope(lock=False):
 		profile.selling_price_list, profile.currency, profile.update_stock)):
 		_fail("configuration", "Касса не настроена для проведения продаж.", 409)
 	if lock:
-		frappe.db.get_value("Warehouse", profile.warehouse, "name", for_update=True)
+		selected_warehouse = profile.warehouse
+		frappe.db.get_value("Warehouse", selected_warehouse, "name", for_update=True)
+		profile = frappe.get_doc("POS Profile", profiles[0], for_update=True)
+		if profile.warehouse != selected_warehouse or profile.disabled or not profile.update_stock:
+			_fail("configuration", "Назначение кассы изменилось. Повторите запрос.", 409)
 	warehouse = frappe.db.get_value("Warehouse", profile.warehouse, ["company", "is_group", "disabled"],
 		as_dict=True)
 	center = frappe.db.get_value("Cost Center", profile.cost_center, ["company", "is_group", "disabled"],
@@ -116,9 +119,11 @@ def _scope(lock=False):
 	return profile
 
 
-def _shift(profile, *, must_exist=True):
-	shifts = frappe.get_all("POS Opening Entry", filters={"status": "Open", "docstatus": 1,
-		"pos_profile": profile.name}, fields=["name", "user", "company", "period_start_date"], limit=2)
+def _shift(profile, *, must_exist=True, lock=False):
+	doc = frappe.qb.DocType("POS Opening Entry")
+	query = (frappe.qb.from_(doc).select(doc.name, doc.user, doc.company, doc.period_start_date)
+		.where((doc.status == "Open") & (doc.docstatus == 1) & (doc.pos_profile == profile.name)).limit(2))
+	shifts = (query.for_update() if lock else query).run(as_dict=True)
 	if not shifts and not must_exist:
 		return None
 	if len(shifts) != 1 or shifts[0].user != frappe.session.user or shifts[0].company != profile.company:
@@ -126,12 +131,12 @@ def _shift(profile, *, must_exist=True):
 	return shifts[0]
 
 
-def _product(profile, code):
+def _product(profile, code, *, lock=False):
 	from retail_management.catalog_schema import ARCHIVED
 
 	item = frappe.db.get_value("Item", code,
 		["name", "item_name", "item_group", "image", "stock_uom", "is_stock_item", "is_sales_item",
-			"disabled", "has_variants", "has_serial_no", "has_batch_no", "variant_of", ARCHIVED], as_dict=True)
+			"disabled", "has_variants", "has_serial_no", "has_batch_no", "variant_of", ARCHIVED], as_dict=True, for_update=lock)
 	if (not item or item.disabled or not item.is_stock_item or not item.is_sales_item or item.has_variants
 		or item.has_serial_no or item.has_batch_no or item.get(ARCHIVED)):
 		_fail("item_unavailable", "Товар не найден или недоступен для продажи.", 404)
@@ -145,11 +150,10 @@ def _product(profile, code):
 
 
 def _price(profile, item, qty):
-	rate = get_price_list_rate_for(frappe._dict(
-		price_list=profile.selling_price_list, customer=profile.customer, stock_uom=item.stock_uom,
-		uom=item.stock_uom, qty=qty, transaction_date=getdate(),
-	), item.name)
-	if not rate or rate <= 0:
+	from retail_management.pos_pricing import rates
+
+	rate = rates(profile, {item.name: item}, {item.name: qty}).get(item.name)
+	if rate is None:
 		_fail("item_unavailable", "Для товара нет действующей розничной цены.", 409)
 	return rate
 
@@ -171,56 +175,72 @@ def _money(value):
 	return value
 
 
-@_endpoint("GET")
-def context(**fields):
+def _outlet_label(profile):
 	from retail_management.store_model import STORE
 
+	return frappe.db.get_value(STORE, {"warehouse": profile.warehouse}, "store_name") or (
+		profile.get("retail_outlet_template") or profile.name)
+
+
+def _payments(profile):
+	rows = {row.name: row.type for row in frappe.get_all("Mode of Payment",
+		filters={"name": ["in", [row.mode_of_payment for row in profile.payments]], "enabled": 1},
+		fields=["name", "type"])}
+	return [{"name": row.mode_of_payment, "cash": rows[row.mode_of_payment] == "Cash", "default": bool(row.default)}
+		for row in profile.payments if row.mode_of_payment in rows]
+
+
+@_endpoint("GET")
+def context(**fields):
 	_fields(fields)
 	profile = _scope()
 	shift = _shift(profile, must_exist=False)
-	outlet = profile.get("retail_outlet_template") or profile.name
-	label = frappe.db.get_value(STORE, {"warehouse": profile.warehouse}, "store_name")
-	return {"outlet": outlet, "outlet_label": label or outlet, "currency": profile.currency,
-		"payments": [row.mode_of_payment for row in profile.payments], "shift": shift.name if shift else None}
+	user = frappe.session.user
+	payments = _payments(profile)
+	return {"outlet": profile.get("retail_outlet_template") or profile.name, "outlet_label": _outlet_label(profile),
+		"cashier": frappe.db.get_value("User", user, "full_name"), "currency": profile.currency,
+		"payments": [mode["name"] for mode in payments], "payment_options": payments,
+		"shift": shift.name if shift else None, "opened_at": shift.period_start_date if shift else None,
+		"device_scope": _hash([user, profile.company, profile.warehouse, profile.name])}
 
 
 @_endpoint("GET")
 def lookup(**fields):
+	from retail_management.barcodes import registered_parent
+	from retail_management.pos import product_cards
+
 	_fields(fields, ("query",))
 	profile = _scope()
 	query = _text(fields["query"])
-	# Use exact SKU or barcode. No free-form filters, field lists or warehouse parameters.
-	from retail_management.barcodes import registered_parent
+	item = _product(profile, registered_parent(query) or query)
+	return product_cards(profile, [item], prices={item.name: _price(profile, item, 1)})[0]
 
-	code = registered_parent(query) or query
-	item = _product(profile, code)
-	attrs = frappe.get_all("Item Variant Attribute", filters={"parent": code, "parenttype": "Item"},
-		fields=["attribute", "attribute_value"])
-	from retail_management.catalog_photos import approved_urls
 
-	fallback = frappe.db.get_value("Item", item.variant_of, "image") if item.variant_of else None
-	approved = approved_urls((item.image, fallback))
-	photo = next((url for url in (item.image, fallback) if url in approved), None)
-	return {"sku": code, "name": item.item_name, "category": item.item_group, "photo": photo,
-		"attributes": attrs, "barcodes": frappe.get_all("Item Barcode", filters={"parent": code},
-			pluck="barcode"), "price": _price(profile, item, 1), "currency": profile.currency,
-		"available": max(0, _stock(profile, code))}
+@_endpoint("GET")
+def search(**fields):
+	from retail_management.pos import search_products
+
+	_fields(fields, ("query", "page"))
+	return search_products(_scope(), _text(fields["query"]), fields["page"])
 
 
 @_endpoint("POST", retry=True)
 def open_shift(**fields):
-	_fields(fields, ("opening",))
+	_fields(fields, ("opening", "cash_mode") if "cash_mode" in fields else ("opening",))
 	profile = _scope(lock=True)
 	opening = _money(fields["opening"])
-	if shift := _shift(profile, must_exist=False):
+	if shift := _shift(profile, must_exist=False, lock=True):
 		return {"shift": shift.name}
-	mode = next((row.mode_of_payment for row in profile.payments if row.default), None)
-	if not mode:
-		_fail("configuration", "Укажите способ оплаты по умолчанию для кассы.", 409)
+	payments = _payments(profile)
+	cash = [mode for mode in payments if mode["cash"]]
+	mode = fields.get("cash_mode") or next((mode["name"] for mode in cash if mode["default"]),
+		cash[0]["name"] if len(cash) == 1 else None)
+	if not payments or (mode and mode not in {row["name"] for row in cash}) or (opening and not mode):
+		_fail("invalid_payment", "Выберите назначенный наличный способ для начальной суммы.")
 	doc = frappe.get_doc({
 		"doctype": "POS Opening Entry", "company": profile.company, "pos_profile": profile.name,
 		"user": frappe.session.user, "posting_date": getdate(), "period_start_date": now_datetime(),
-		"balance_details": [{"mode_of_payment": mode, "opening_amount": opening}],
+		"balance_details": [{"mode_of_payment": mode or payments[0]["name"], "opening_amount": opening}],
 	})
 	doc.insert(ignore_permissions=True).submit()
 	return {"shift": doc.name}
@@ -228,10 +248,31 @@ def open_shift(**fields):
 
 @_endpoint("POST", retry=True)
 def close_shift(**fields):
-	_fields(fields, ("counted",))
+	_fields(fields, ("counted", "shift") if "shift" in fields else ("counted",))
 	profile = _scope(lock=True)
-	shift = _shift(profile)
+	if fields.get("shift"):
+		opening = frappe.db.get_value("POS Opening Entry", {"name": _text(fields["shift"]),
+			"company": profile.company, "pos_profile": profile.name, "user": frappe.session.user,
+			"docstatus": 1}, ["name", "status", "pos_closing_entry"], as_dict=True, for_update=True)
+		if not opening:
+			_fail("forbidden", "Смена недоступна.", 403)
+		if opening.status == "Closed" and opening.pos_closing_entry:
+			return {"shift": opening.name, "closed": True}
+		shift = _shift(profile, lock=True)
+		if shift.name != opening.name:
+			_fail("shift", "Выбранная смена уже не действует.", 409)
+	else:
+		shift = _shift(profile, lock=True)
 	return _close_opening(shift.name, profile.name, fields["counted"])
+
+
+@_endpoint("GET")
+def closing_preview(**fields):
+	from retail_management.pos import shift_summary
+
+	_fields(fields)
+	profile = _scope()
+	return shift_summary(profile, _shift(profile))
 
 
 def _close_opening(shift, profile_name, counted):
@@ -246,10 +287,25 @@ def _close_opening(shift, profile_name, counted):
 	with _posting_permissions():
 		opening = frappe.get_doc("POS Opening Entry", shift)
 		doc = make_closing_entry_from_opening(opening)
-		if not set(row.mode_of_payment for row in doc.payment_reconciliation) <= counted.keys():
+		current = build_invoice_query("Sales Invoice", opening.user, profile_name,
+			doc.period_start_date, doc.period_end_date).for_update().run(as_dict=True)
+		if {row.name for row in current} != {row.sales_invoice for row in doc.sales_invoices}:
+			_fail("busy", "За время сверки появилась продажа. Обновите данные смены.", 409)
+		reconciliation = {row.mode_of_payment: row for row in doc.payment_reconciliation}
+		for balance in opening.balance_details:
+			mode = balance.mode_of_payment
+			owned = reconciliation.get(mode)
+			if owned is None and balance.opening_amount:
+				owned = doc.append("payment_reconciliation", {"mode_of_payment": mode, "expected_amount": 0})
+				reconciliation[mode] = owned
+			if owned is not None:
+				owned.opening_amount = flt(balance.opening_amount, 2)
+				owned.expected_amount = flt(owned.expected_amount + owned.opening_amount, 2)
+		if not reconciliation.keys() <= counted.keys():
 			_fail("invalid_fields", "Укажите фактические суммы по всем использованным способам оплаты.")
 		for row in doc.payment_reconciliation:
 			row.closing_amount = counted[row.mode_of_payment]
+			row.difference = flt(row.closing_amount - row.expected_amount, 2)
 		doc.owner = session_user
 		doc.creation = doc.modified = now_datetime()
 		doc.modified_by = session_user
@@ -259,12 +315,13 @@ def _close_opening(shift, profile_name, counted):
 
 
 def _canonical(fields):
-	_fields(fields, ("key", "payment", "items"))
 	key = fields["key"]
 	if not isinstance(key, str) or not re.fullmatch(r"[A-Za-z0-9_-]{16,80}", key):
 		_fail("invalid_key", "Укажите ключ операции длиной от 16 до 80 символов.")
-	payment = _text(fields["payment"])
-	items = fields["items"]
+	return key, _text(fields["payment"]), _basket(fields["items"])
+
+
+def _basket(items):
 	if not isinstance(items, list) or not 1 <= len(items) <= 40:
 		_fail("invalid_items", "Добавьте от 1 до 40 позиций.")
 	basket = {}
@@ -276,7 +333,7 @@ def _canonical(fields):
 		if type(qty) is not int or not 1 <= qty <= 1000 or code in basket:
 			_fail("invalid_items", "Укажите целое количество и уникальный артикул для каждой позиции.")
 		basket[code] = qty
-	return key, payment, sorted(basket.items())
+	return sorted(basket.items())
 
 
 def _hash(value):
@@ -302,9 +359,7 @@ def _post_invoice(doc, payment):
 		"creation": stamp, "modified": stamp})
 	doc.flags.keep_user_and_timestamp = True
 	with _posting_permissions():
-		doc.set_missing_values()
-		doc.ignore_pricing_rule = 1
-		doc.calculate_taxes_and_totals()
+		_prepare_invoice(doc)
 		selected = next((row for row in doc.payments if row.mode_of_payment == payment), None)
 		if selected is None:
 			_fail("configuration", "Способ оплаты не настроен для проведения.", 409)
@@ -314,57 +369,83 @@ def _post_invoice(doc, payment):
 	return doc
 
 
+def _prepare_invoice(doc):
+	doc.ignore_pricing_rule = 1
+	doc.set_missing_values()
+	doc.calculate_taxes_and_totals()
+	return doc
+
+
+@_endpoint("POST")
+def restore(**fields):
+	from retail_management.pos import product_cards
+
+	_fields(fields, ("items",))
+	profile = _scope()
+	basket = _basket(fields["items"])
+	items = []
+	for code, qty in basket:
+		try:
+			items.append(_product(profile, code))
+		except CashierError as exc:
+			if exc.code != "item_unavailable":
+				raise
+	return {"rows": product_cards(profile, items)}
+
+
+@_endpoint("POST", retry=True)
+def quote(**fields):
+	from retail_management.pos import create_quote
+
+	_fields(fields, ("key", "payment", "items"))
+	return create_quote(_scope(lock=True), *_canonical(fields))
+
+
 @_endpoint("POST", retry=True)
 def sale(**fields):
-	key, payment, basket = _canonical(fields)
-	profile = _scope(lock=True)
-	scope = _hash([frappe.session.user, profile.company, profile.warehouse, key])
-	fingerprint = _hash([payment, basket])
-	prior = frappe.db.get_value(REQUEST, scope, ["fingerprint", "result_json"], as_dict=True, for_update=True)
-	if prior:
-		if prior.fingerprint != fingerprint:
-			_fail("key_conflict", "Этот ключ уже использован для другой корзины или оплаты.", 409)
-		return json.loads(prior.result_json)
-	if getdate(_shift(profile).period_start_date) != getdate():
-		_fail("shift", "Закройте смену за прошлый день и откройте новую.", 409)
-	if payment not in {row.mode_of_payment for row in profile.payments}:
-		_fail("invalid_payment", "Этот способ оплаты не разрешён для кассы.")
-	lines = []
-	for code, qty in basket:
-		item = _product(profile, code)
-		if _stock(profile, code, lock=True) < qty:
-			_fail("insufficient_stock", STOCK_ERROR, 409)
-		lines.append({"item_code": code, "qty": qty, "uom": item.stock_uom,
-			"warehouse": profile.warehouse, "cost_center": profile.cost_center, "rate": _price(profile, item, qty)})
-	doc = frappe.get_doc({
-		"doctype": "Sales Invoice", "company": profile.company, "customer": profile.customer,
-		"currency": profile.currency, "selling_price_list": profile.selling_price_list,
-		"pos_profile": profile.name, "is_pos": 1, "is_created_using_pos": 1, "update_stock": 1,
-		"cost_center": profile.cost_center, "items": lines,
-	})
-	doc = _post_invoice(doc, payment)
+	from retail_management.pos import complete_sale
 
-	# Fail closed if a profile rule, extension, or item default changed a security-sensitive field.
-	if (
-		doc.company != profile.company or doc.pos_profile != profile.name or doc.owner != frappe.session.user
-		or not doc.update_stock or doc.is_return or doc.discount_amount
-		or doc.selling_price_list != profile.selling_price_list or doc.currency != profile.currency
-		or len(doc.payments) != 1 or doc.payments[0].mode_of_payment != payment
-		or len(doc.items) != len(lines)
-		or any(
-			row.item_code != line["item_code"] or row.stock_qty != line["qty"]
-			or row.warehouse != profile.warehouse or row.cost_center != profile.cost_center
-			or row.rate != flt(line["rate"], row.precision("rate")) or row.discount_amount or row.discount_percentage
-			for row, line in zip(doc.items, lines, strict=True)
-		)
-	):
-		_fail("configuration", "Настройки продажи не совпадают с утверждёнными параметрами кассы.", 409)
-	result = {"sale": doc.name, "total": doc.rounded_total or doc.grand_total, "currency": doc.currency}
-	record = frappe.get_doc({"doctype": REQUEST, "name": scope, "fingerprint": fingerprint,
-		"invoice": doc.name, "result_json": json.dumps(result)})
-	record.flags.name_set = True
-	record.insert(ignore_permissions=True)
-	return json.loads(record.result_json)
+	new = "quote" in fields or "received" in fields
+	_fields(fields, ("key", "payment", "items", "quote", "received") if new else ("key", "payment", "items"))
+	key, payment, basket = _canonical(fields)
+	return complete_sale(_scope(lock=True), key, payment, basket, fields, _post_invoice)
+
+
+@_endpoint("POST", retry=True)
+def status(**fields):
+	from retail_management.pos import sale_scope
+
+	_fields(fields, ("key",))
+	profile = _scope(lock=True)
+	key = fields["key"]
+	if not isinstance(key, str) or not re.fullmatch(r"[A-Za-z0-9_-]{16,80}", key):
+		_fail("invalid_key", "Проверьте ключ операции.")
+	result = frappe.db.get_value(REQUEST, sale_scope(profile, key), "result_json", for_update=True)
+	return {"state": "complete", "result": json.loads(result)} if result else {"state": "unknown"}
+
+
+@_endpoint("GET")
+def history(**fields):
+	from retail_management.pos import sale_history
+
+	_fields(fields, ("shift", "page"))
+	return sale_history(_scope(), fields["shift"], fields["page"])
+
+
+@_endpoint("GET")
+def shifts(**fields):
+	from retail_management.pos import shift_history
+
+	_fields(fields, ("page",))
+	return shift_history(_scope(), fields["page"])
+
+
+@_endpoint("GET")
+def receipt(**fields):
+	from retail_management.pos import own_receipt
+
+	_fields(fields, ("sale",))
+	return own_receipt(_scope(), fields["sale"])
 
 
 @_endpoint("GET")
@@ -383,9 +464,8 @@ def sales(**fields):
 
 @_endpoint("GET")
 def shift_totals(**fields):
+	from retail_management.pos import shift_summary
+
 	_fields(fields)
 	profile = _scope()
-	shift = _shift(profile)
-	invoices = get_session_invoices(shift.period_start_date, now_datetime(), profile.name, frappe.session.user)
-	return {"sales_count": sum(not row.is_return for row in invoices),
-		"total": sum(row.grand_total for row in invoices), "currency": profile.currency}
+	return shift_summary(profile, _shift(profile))

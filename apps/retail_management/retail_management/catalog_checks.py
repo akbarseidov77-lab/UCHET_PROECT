@@ -21,7 +21,7 @@ from frappe.utils.password import update_password
 from retail_management.acceptance import accounts, basket
 from retail_management.catalog_schema import ATTRIBUTES
 from retail_management.checks import STORES, SUPPLIER, balance, receive, run as fifo
-from retail_management.demo import ADMIN, CASHIERS, COMPANY, MODES, OWNER, PRICE_LIST, ensure, require_demo
+from retail_management.demo import ADMIN, CASHIERS, COMPANY, OWNER, PRICE_LIST, ensure, require_demo
 from retail_management.staff_checks import _cookie, _rpc, _session
 from retail_management.store_model import STORE
 
@@ -197,7 +197,7 @@ def run(port=8304):
 				timeout=20).status_code == 403
 		_rpc(cashier, origin, "cashier.lookup", query={"query": codes[0], "warehouse": store_doc.warehouse}, code=400)
 		assert {key for key in _rpc(cashier, origin, "cashier.lookup", query={"query": first})} == {
-			"sku", "name", "category", "photo", "attributes", "barcodes", "price", "currency", "available"}
+			"sku", "name", "photo", "size", "color", "price", "currency", "available"}
 	return {"model": model, "variants": skus, "pricing": [first_sale["total"], next_sale["total"]],
 		"fifo": fifo_result["fifo_sale"], "checks": list(range(1, 15))}
 

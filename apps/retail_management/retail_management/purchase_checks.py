@@ -9,7 +9,7 @@ from uuid import uuid4
 import frappe
 from frappe.utils import nowdate
 
-from retail_management.acceptance import accounts, basket
+from retail_management.acceptance import accounts, approved, basket
 from retail_management.catalog_checks import _detail, _photo
 from retail_management.checks import STORES, account_net
 from retail_management.demo import CASHIERS, COMPANY, MODES, OWNER, PRICE_LIST, require_demo
@@ -32,6 +32,8 @@ def _listing(client, origin, **filters):
 
 
 def _parallel(clients, origin, requests):
+	requests = [(method, approved(client, origin, body) if method == "cashier.sale" and "quote" not in body else body)
+		for client, (method, body) in zip(clients, requests, strict=True)]
 	barrier = Barrier(len(requests))
 
 	def invoke(client, request):
