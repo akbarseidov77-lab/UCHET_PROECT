@@ -1,0 +1,16 @@
+<nav class="catalog-actions" aria-label="Разделы закупок">
+	{% if owner_navigation %}<a href="/retail-owner">Кабинет владельца</a>{% endif %}
+	<a href="/retail-purchases">Закупки</a>
+	<a href="/retail-suppliers">Поставщики</a>
+	<label>Организация <select id="purchase-company" aria-label="Организация"></select></label>
+</nav>
+<dialog id="purchase-dialog">
+	<form id="purchase-editor">
+		<h2 id="purchase-editor-title"></h2>
+		<div id="purchase-editor-fields" class="staff-fields"></div>
+		<p id="purchase-editor-status" role="status"></p>
+		<button type="submit">Сохранить</button>
+		<button type="button" id="purchase-editor-close">Отмена</button>
+	</form>
+</dialog>
+<script defer src="/assets/retail_management/retail-purchases.js"></script>

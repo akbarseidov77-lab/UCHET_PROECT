@@ -25,3 +25,9 @@ msgstr "Вариант товара"
 
 msgid "Retail Catalog"
 msgstr "Розничный каталог"
+
+msgid "Retail Purchase Manager"
+msgstr "Управляющий закупками"
+
+msgid "Retail Purchase Request"
+msgstr "Запрос операции закупки"

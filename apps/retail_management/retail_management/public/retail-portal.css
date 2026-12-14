@@ -71,3 +71,16 @@ dialog::backdrop { background: #17253080; }
 .catalog-actions[hidden] {
 	display: none;
 }
+
+#purchase-lines input {
+	width: 6.5rem;
+}
+
+#purchase-search-results li {
+	margin-block: .35rem;
+}
+
+#purchase-draft form,
+#purchase-directory form {
+	margin-block: .8rem;
+}

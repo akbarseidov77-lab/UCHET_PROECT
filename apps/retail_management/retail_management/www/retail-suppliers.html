@@ -1,0 +1,38 @@
+{% extends "templates/retail_portal.html" %}
+{% block page %}
+{% include "templates/retail_purchase_navigation.html" %}
+<section id="supplier-directory">
+	<button id="supplier-add" type="button" disabled>Добавить поставщика</button>
+	<form id="supplier-filters" class="staff-fields">
+		<label>Название или идентификатор <input name="query" type="search"></label>
+		<label>Статус <select name="status"><option value="">Все</option><option value="active">Действует</option><option value="archived">В архиве</option></select></label>
+		<button type="submit">Найти поставщика</button>
+	</form>
+	<div class="staff-scroll"><table class="staff-table">
+		<thead><tr><th>Поставщик</th><th>Телефон и почта</th><th>Город</th><th>Расчёты по организации</th><th>Статус</th><th>Создан</th></tr></thead>
+		<tbody id="purchase-results"></tbody>
+	</table></div>
+	<p id="purchase-empty" hidden>Поставщики не найдены.</p>
+	<nav class="catalog-actions" aria-label="Страницы"><button type="button" id="purchase-prev" disabled>Назад</button><span id="purchase-page"></span><button type="button" id="purchase-next" disabled>Далее</button></nav>
+</section>
+<section id="supplier-card" hidden>
+	<h2 id="supplier-title"></h2>
+	<p id="supplier-contact"></p><p id="supplier-address"></p><p id="supplier-comment"></p>
+	<div class="catalog-actions">
+		<button type="button" id="supplier-edit">Изменить сведения</button>
+		<button type="button" id="supplier-state"></button>
+		<a id="supplier-history" href="/retail-purchases">История закупок</a>
+	</div>
+	<form id="supplier-period" class="staff-fields">
+		<label>Торговая точка <select name="store"></select></label>
+		<label>С <input name="from_date" type="date"></label>
+		<label>По <input name="to_date" type="date"></label>
+		<button type="submit">Показать сводку</button>
+	</form>
+	<p id="supplier-summary"></p>
+	<div class="staff-scroll"><table class="staff-table">
+		<thead><tr><th>Артикул</th><th>Товар</th><th>Закуплено</th></tr></thead>
+		<tbody id="supplier-products"></tbody>
+	</table></div>
+</section>
+{% endblock %}

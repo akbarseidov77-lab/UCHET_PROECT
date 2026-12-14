@@ -174,8 +174,11 @@ async function catOpen(sku, variant_page = 1) {
 	catNode("catalog-variant-prev").disabled = catDetail.variant_page <= 1;
 	catNode("catalog-variant-next").disabled = !catDetail.variant_next;
 	catNode("catalog-last-purchase").textContent = "Последняя фактическая закупочная цена · " + catAmount(purchases[0]?.unit_price, code);
+	catNode("catalog-average-cost").textContent = "Средняя учётная стоимость текущего запаса за единицу · "
+		+ catAmount(item.average_stock_cost, code);
 	catLines(catNode("catalog-purchase-history"), purchases.map((row) =>
-		catValues([row.date, row.document, catQuantities.format(row.qty) + " шт.", catAmount(row.unit_price, code)])), "Поступлений нет.");
+		catValues([row.date, row.supplier, row.store, row.document, catQuantities.format(row.qty) + " шт.",
+			catAmount(row.unit_price, code) + " за шт.", catAmount(row.amount, code) + " всего"])), "Поступлений нет.");
 	catLines(catNode("catalog-price-history"), history.map((row) => catValues([
 		catDate(row.time), row.author_name, catAmount(row.old, code) + " → " + catAmount(row.price, code),
 	])), "Переоценок нет.");

@@ -1,0 +1,15 @@
+{
+ "doctype": "DocType",
+ "name": "Retail Purchase Request",
+ "module": "Retail Management",
+ "autoname": "Prompt",
+ "engine": "InnoDB",
+ "field_order": ["fingerprint", "result_json"],
+ "fields": [
+  {"fieldname": "fingerprint", "fieldtype": "Data", "label": "Fingerprint", "reqd": 1},
+  {"fieldname": "result_json", "fieldtype": "Long Text", "label": "Result", "reqd": 1}
+ ],
+ "permissions": [],
+ "sort_field": "creation",
+ "sort_order": "DESC"
+}
