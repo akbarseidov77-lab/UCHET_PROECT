@@ -42,6 +42,11 @@ def verify_posting(doc, method=None):
 		frappe.throw("Работа торговой точки приостановлена.")
 
 
+def lock_for_cancellation(doc, method=None):
+	if doc.doctype not in ("Sales Invoice", "Purchase Invoice") or doc.update_stock:
+		_registered(doc, lock=True)
+
+
 def assign_cost_centers(doc, method=None):
 	if doc.doctype == "Stock Entry" and doc.purpose not in ("Material Receipt", "Material Issue"):
 		return

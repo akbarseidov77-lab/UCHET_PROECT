@@ -12,6 +12,7 @@ role_home_page = {
 	"Retail Pilot Cashier": "/retail-cashier",
 	"Retail Store Owner": "/retail-owner",
 	"Retail Purchase Manager": "/retail-purchases",
+	"Retail Inventory Manager": "/retail-inventory",
 }
 
 doc_events = {
@@ -49,3 +50,11 @@ doc_events = {
 	"Stock Reconciliation": {"before_submit": ["retail_management.store_documents.verify_posting",
 		"retail_management.catalog_documents.verify_available"]},
 }
+
+
+# Take the same outlet lock for native reversals before they modify Stock Ledger Entries.
+for stock_doctype in (
+	"POS Invoice", "Sales Invoice", "Stock Entry", "Purchase Receipt",
+	"Purchase Invoice", "Delivery Note", "Stock Reconciliation",
+):
+	doc_events[stock_doctype]["before_cancel"] = "retail_management.store_documents.lock_for_cancellation"

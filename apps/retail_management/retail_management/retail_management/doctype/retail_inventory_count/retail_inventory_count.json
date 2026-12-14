@@ -1,0 +1,90 @@
+{
+ "doctype": "DocType",
+ "name": "Retail Inventory Count",
+ "module": "Retail Management",
+ "autoname": "format:INV-{#####}",
+ "engine": "InnoDB",
+ "field_order": [
+  "company",
+  "store",
+  "scope",
+  "category",
+  "snapshot_at",
+  "revision",
+  "state",
+  "count_json",
+  "differences",
+  "confirmed_by",
+  "confirmed_at",
+  "documents_json"
+ ],
+ "fields": [
+  {
+   "fieldname": "company",
+   "fieldtype": "Link",
+   "label": "Организация",
+   "options": "Company"
+  },
+  {
+   "fieldname": "store",
+   "fieldtype": "Link",
+   "label": "Торговая точка",
+   "options": "Retail Store"
+  },
+  {
+   "fieldname": "scope",
+   "fieldtype": "Data",
+   "label": "Область подсчёта"
+  },
+  {
+   "fieldname": "category",
+   "fieldtype": "Link",
+   "label": "Категория",
+   "options": "Item Group"
+  },
+  {
+   "fieldname": "snapshot_at",
+   "fieldtype": "Datetime",
+   "label": "Дата среза"
+  },
+  {
+   "fieldname": "revision",
+   "fieldtype": "Int",
+   "label": "Версия"
+  },
+  {
+   "fieldname": "state",
+   "fieldtype": "Data",
+   "label": "Статус"
+  },
+  {
+   "fieldname": "count_json",
+   "fieldtype": "Long Text",
+   "label": "Подсчёт"
+  },
+  {
+   "fieldname": "differences",
+   "fieldtype": "Int",
+   "label": "Расхождения"
+  },
+  {
+   "fieldname": "confirmed_by",
+   "fieldtype": "Link",
+   "label": "Подтвердил",
+   "options": "User"
+  },
+  {
+   "fieldname": "confirmed_at",
+   "fieldtype": "Datetime",
+   "label": "Подтверждено"
+  },
+  {
+   "fieldname": "documents_json",
+   "fieldtype": "Long Text",
+   "label": "Складские документы"
+  }
+ ],
+ "permissions": [],
+ "sort_field": "creation",
+ "sort_order": "DESC"
+}

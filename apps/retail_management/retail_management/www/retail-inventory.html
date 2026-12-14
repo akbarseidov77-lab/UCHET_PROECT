@@ -1,0 +1,42 @@
+{% extends "templates/retail_portal.html" %}
+{% block page %}
+<script defer src="/assets/retail_management/retail-inventory.js"></script>
+{% if owner_navigation %}<p><a href="/retail-owner">Управление магазином</a> · <a href="/retail-stores">Торговые точки</a> · <a href="/retail-catalog">Каталог товаров</a></p>{% endif %}
+<section id="inventory-app">
+	<div class="staff-fields">
+		<label>Организация<select id="inv-company"></select></label>
+		<label>Торговая точка<select id="inv-store"></select></label>
+	</div>
+	<nav id="inv-nav" class="catalog-actions" aria-label="Складские операции">
+		<button type="button" data-view="balances">Остатки товаров</button>
+		<button type="button" data-view="movements">История движения</button>
+		<button type="button" data-view="counts">Инвентаризация</button>
+		<button type="button" data-view="ageing">Возраст запасов</button>
+		<button type="button" data-view="low">Заканчивающиеся товары</button>
+		<button type="button" data-view="opening">Ввести начальные остатки</button>
+		<button type="button" data-view="writeoff">Списать товар</button>
+	</nav>
+	<h2 id="inv-title"></h2>
+	<form id="inv-filters" class="staff-fields">
+		<label>Поиск по товару или штрихкоду<input name="query" type="search" maxlength="140"></label>
+		<label data-filter>Категория<select name="category" id="inv-category"></select></label>
+		<label data-filter>Модель<input name="model" maxlength="140"></label>
+		<label data-filter>Размер<input name="size" maxlength="140"></label>
+		<label data-filter>Цвет<input name="color" maxlength="140"></label>
+		<label data-filter>Артикул<input name="sku" maxlength="140"></label>
+		<label data-filter>Наличие<select name="availability"><option value="">Все</option><option value="in">В наличии</option><option value="zero">Отсутствуют</option><option value="low">Ниже порога</option></select></label>
+		<button>Применить фильтры</button>
+	</form>
+	<div id="inv-body"></div>
+	<div id="inv-pages" class="catalog-actions" hidden>
+		<button type="button" id="inv-prev">Назад</button><span id="inv-page"></span>
+		<button type="button" id="inv-next">Далее</button>
+	</div>
+</section>
+<dialog id="inv-dialog" aria-labelledby="inv-dialog-title">
+	<h2 id="inv-dialog-title"></h2>
+	<div id="inv-dialog-body"></div>
+	<div class="catalog-actions"><button type="button" id="inv-confirm" hidden>Провести</button>
+	<button type="button" id="inv-close">Закрыть</button></div>
+</dialog>
+{% endblock %}
