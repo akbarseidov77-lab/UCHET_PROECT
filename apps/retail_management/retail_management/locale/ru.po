@@ -16,3 +16,12 @@ msgstr "Управляющий торговыми точками"
 
 msgid "Retail Transfer Request"
 msgstr "Запрос перемещения товара"
+
+msgid "Item Template"
+msgstr "Модель товара"
+
+msgid "Item Variant"
+msgstr "Вариант товара"
+
+msgid "Retail Catalog"
+msgstr "Розничный каталог"

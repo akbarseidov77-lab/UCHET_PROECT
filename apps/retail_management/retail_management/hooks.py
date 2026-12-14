@@ -14,25 +14,34 @@ role_home_page = {
 }
 
 doc_events = {
+	"Item": {"before_rename": "retail_management.catalog_documents.protect_sku",
+		"on_trash": "retail_management.catalog_documents.protect_sku"},
 	"POS Opening Entry": {"before_submit": "retail_management.store_documents.verify_posting"},
-	"POS Invoice": {"before_submit": "retail_management.store_documents.verify_posting"},
+	"POS Invoice": {"before_submit": ["retail_management.store_documents.verify_posting",
+		"retail_management.catalog_documents.verify_available"]},
 	"Sales Invoice": {
 		"before_validate": "retail_management.store_documents.assign_cost_centers",
-		"before_submit": "retail_management.store_documents.verify_posting",
+		"before_submit": ["retail_management.store_documents.verify_posting",
+			"retail_management.catalog_documents.verify_available"],
 	},
 	"Stock Entry": {
 		"before_validate": "retail_management.store_documents.assign_cost_centers",
-		"before_submit": "retail_management.store_documents.verify_posting",
+		"before_submit": ["retail_management.store_documents.verify_posting",
+			"retail_management.catalog_documents.verify_available"],
 		"on_trash": "retail_management.store_documents.retain_transfer",
 	},
 	"Purchase Receipt": {
 		"before_validate": "retail_management.store_documents.assign_cost_centers",
-		"before_submit": "retail_management.store_documents.verify_posting",
+		"before_submit": ["retail_management.store_documents.verify_posting",
+			"retail_management.catalog_documents.verify_available"],
 	},
 	"Purchase Invoice": {
 		"before_validate": "retail_management.store_documents.assign_cost_centers",
-		"before_submit": "retail_management.store_documents.verify_posting",
+		"before_submit": ["retail_management.store_documents.verify_posting",
+			"retail_management.catalog_documents.verify_available"],
 	},
-	"Delivery Note": {"before_submit": "retail_management.store_documents.verify_posting"},
-	"Stock Reconciliation": {"before_submit": "retail_management.store_documents.verify_posting"},
+	"Delivery Note": {"before_submit": ["retail_management.store_documents.verify_posting",
+		"retail_management.catalog_documents.verify_available"]},
+	"Stock Reconciliation": {"before_submit": ["retail_management.store_documents.verify_posting",
+		"retail_management.catalog_documents.verify_available"]},
 }

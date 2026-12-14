@@ -1,0 +1,102 @@
+{% extends "templates/retail_portal.html" %}
+{% block page %}
+<script defer src="/assets/retail_management/retail-catalog.js"></script>
+<p><a href="/retail-owner">Кабинет владельца</a></p>
+<section>
+	<div class="catalog-actions">
+		<button id="catalog-add" type="button" disabled>Добавить товар</button>
+		<button id="catalog-group-add" type="button" disabled>Добавить категорию</button>
+		<button id="catalog-group-edit" type="button" disabled>Управление категориями</button>
+		<button id="catalog-dictionary" type="button" disabled>Размеры и цвета</button>
+	</div>
+	<form id="catalog-filters">
+		<div class="staff-fields">
+			<label>Вид каталога <select name="mode"><option value="models">Модели</option><option value="variants">Варианты</option></select></label>
+			<label>Название, артикул или штрихкод <input name="query" type="search" maxlength="140"></label>
+			<label>Категория <select name="category"></select></label>
+			<label>Артикул модели <input name="model" maxlength="140"></label>
+			<label>Размер <input name="size" list="catalog-sizes"></label>
+			<label>Цвет <input name="color" list="catalog-colors"></label>
+			<label>Организация <select name="company"></select></label>
+			<label>Торговая точка <select name="store"></select></label>
+			<label>Розничный прайс <select name="price_list"></select></label>
+			<label>Наличие <select name="availability"><option value="">Любое</option><option value="in">В наличии</option><option value="out">Нет в наличии</option></select></label>
+			<label>Статус <select name="status"><option value="">Все</option><option value="active" selected>Действующие</option><option value="archived">В архиве</option></select></label>
+			<label>Порядок <select name="sort"><option value="name">По названию</option><option value="sku">По артикулу</option><option value="modified">Сначала изменённые</option></select></label>
+		</div>
+		<button id="catalog-apply" type="submit" disabled>Показать товары</button>
+	</form>
+	<datalist id="catalog-sizes"></datalist>
+	<datalist id="catalog-colors"></datalist>
+	<div id="catalog-bulk" class="catalog-actions" hidden>
+		<strong id="catalog-selection"></strong>
+		<button id="catalog-bulk-price" type="button">Изменить цену</button>
+		<button id="catalog-bulk-category" type="button">Изменить категорию</button>
+		<button id="catalog-bulk-archive" type="button">Архивировать</button>
+		<button id="catalog-bulk-activate" type="button">Активировать</button>
+		<button id="catalog-bulk-clear" type="button">Снять выбор</button>
+	</div>
+	<div class="staff-scroll">
+		<table class="staff-table">
+			<thead><tr><th scope="col">Выбор</th><th scope="col">Фото</th><th scope="col">Товар</th><th scope="col">Категория</th><th scope="col">Артикул</th><th scope="col">Размер и цвет</th><th scope="col">Цена</th><th scope="col">Остаток</th><th scope="col">Учётная стоимость</th><th scope="col">Статус</th></tr></thead>
+			<tbody id="catalog-results"></tbody>
+		</table>
+	</div>
+	<p id="catalog-empty" hidden>Товары не найдены.</p>
+	<nav class="catalog-actions" aria-label="Страницы каталога">
+		<button type="button" id="catalog-prev">Назад</button><span id="catalog-page" aria-live="polite"></span><button type="button" id="catalog-next">Далее</button>
+	</nav>
+</section>
+<section id="catalog-card" hidden>
+	<h2 id="catalog-title"></h2>
+	<div id="catalog-hero"></div>
+	<p id="catalog-summary"></p>
+	<p id="catalog-description"></p>
+	<div class="catalog-actions">
+		<button id="catalog-edit" type="button">Редактировать модель</button>
+		<button id="catalog-variants-add" type="button">Создать варианты</button>
+		<button id="catalog-photo" type="button">Загрузить фотографию</button>
+		<button id="catalog-photo-remove" type="button">Удалить фотографию</button>
+		<button id="catalog-price" type="button">Изменить цену</button>
+		<button id="catalog-barcode" type="button">Штрихкоды</button>
+		<button id="catalog-state" type="button"></button>
+		<a href="#catalog-stock-heading">Посмотреть остатки</a>
+	</div>
+	<input id="catalog-photo-file" type="file" accept="image/jpeg,image/png,image/webp" hidden>
+	<h3 id="catalog-stock-heading">Остатки по магазинам</h3>
+	<div class="staff-scroll">
+		<table class="staff-table">
+			<thead><tr><th scope="col">Товар</th><th scope="col">Артикул</th><th scope="col">Размер и цвет</th><th scope="col">Цена</th><th scope="col">Всего</th><th scope="col">По точкам</th><th scope="col">Учётная стоимость</th></tr></thead>
+			<tbody id="catalog-variant-list"></tbody>
+		</table>
+	</div>
+	<nav class="catalog-actions" id="catalog-variant-pages" aria-label="Страницы вариантов" hidden>
+		<button type="button" id="catalog-variant-prev">Назад</button>
+		<span id="catalog-variant-page" aria-live="polite"></span>
+		<button type="button" id="catalog-variant-next">Далее</button>
+	</nav>
+	<details id="catalog-purchases">
+		<summary>История закупочных цен</summary>
+		<p id="catalog-last-purchase"></p>
+		<ul id="catalog-purchase-history"></ul>
+	</details>
+	<details id="catalog-repricing">
+		<summary>История переоценок</summary>
+		<ul id="catalog-price-history"></ul>
+	</details>
+</section>
+<dialog id="catalog-dialog">
+	<form id="catalog-editor">
+		<h2 id="catalog-dialog-title"></h2>
+		<div id="catalog-editor-fields" class="staff-fields"></div>
+		<div id="catalog-editor-extra"></div>
+		<p id="catalog-editor-status" role="status"></p>
+		<button type="submit">Сохранить</button>
+		<button id="catalog-editor-close" type="button">Отмена</button>
+	</form>
+</dialog>
+<dialog id="catalog-image-dialog">
+	<img id="catalog-full-image" alt="Фотография товара">
+	<button id="catalog-image-close" type="button">Закрыть</button>
+</dialog>
+{% endblock %}
