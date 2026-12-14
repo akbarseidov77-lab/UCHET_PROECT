@@ -80,6 +80,8 @@ def _fields(given, required=()):
 
 
 def _scope(lock=False):
+	from retail_management.store_model import ensure_active
+
 	user = frappe.session.user
 	if user in ("Guest", "Administrator") or CASHIER_ROLE not in frappe.get_roles(user):
 		_fail("forbidden", "Доступно только назначенному кассиру.", 403)
@@ -110,6 +112,7 @@ def _scope(lock=False):
 		or frappe.db.get_single_value("Stock Settings", "allow_negative_stock")
 	):
 		_fail("configuration", "Настройки кассы или склада не позволяют провести операцию.", 409)
+	ensure_active(profile.warehouse, lock=lock)
 	return profile
 
 
@@ -168,10 +171,14 @@ def _money(value):
 
 @_endpoint("GET")
 def context(**fields):
+	from retail_management.store_model import STORE
+
 	_fields(fields)
 	profile = _scope()
 	shift = _shift(profile, must_exist=False)
-	return {"outlet": profile.get("retail_outlet_template") or profile.name, "currency": profile.currency,
+	outlet = profile.get("retail_outlet_template") or profile.name
+	label = frappe.db.get_value(STORE, {"warehouse": profile.warehouse}, "store_name")
+	return {"outlet": outlet, "outlet_label": label or outlet, "currency": profile.currency,
 		"payments": [row.mode_of_payment for row in profile.payments], "shift": shift.name if shift else None}
 
 
@@ -217,22 +224,31 @@ def close_shift(**fields):
 	_fields(fields, ("counted",))
 	profile = _scope(lock=True)
 	shift = _shift(profile)
-	counted = fields["counted"]
+	return _close_opening(shift.name, profile.name, fields["counted"])
+
+
+def _close_opening(shift, profile_name, counted):
+	profile = frappe.get_doc("POS Profile", profile_name)
 	if not isinstance(counted, dict) or set(counted) - {p.mode_of_payment for p in profile.payments}:
 		_fail("invalid_fields", "Укажите суммы по назначенным способам оплаты.")
 	for amount in counted.values():
 		_money(amount)
 	# The standard closing factory reads Sales Invoice and updates the linked opening.
 	# Elevate only for the authorized, server-selected opening; restore the cashier immediately.
+	session_user = frappe.session.user
 	with _posting_permissions():
-		opening = frappe.get_doc("POS Opening Entry", shift.name)
+		opening = frappe.get_doc("POS Opening Entry", shift)
 		doc = make_closing_entry_from_opening(opening)
 		if not set(row.mode_of_payment for row in doc.payment_reconciliation) <= counted.keys():
 			_fail("invalid_fields", "Укажите фактические суммы по всем использованным способам оплаты.")
 		for row in doc.payment_reconciliation:
 			row.closing_amount = counted[row.mode_of_payment]
+		doc.owner = session_user
+		doc.creation = doc.modified = now_datetime()
+		doc.modified_by = session_user
+		doc.flags.keep_user_and_timestamp = True
 		doc.insert().submit()
-	return {"shift": shift.name, "closed": True}
+	return {"shift": shift, "closed": True}
 
 
 def _canonical(fields):

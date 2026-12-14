@@ -117,3 +117,7 @@ def configure():
 	for app in ("frappe", "erpnext"):
 		enable_setup_wizard_complete(app)
 	frappe.clear_cache()
+
+	from retail_management.store_model import migrate
+
+	migrate()

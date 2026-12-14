@@ -1,0 +1,107 @@
+{% extends "templates/retail_portal.html" %}
+{% block page %}
+<script defer src="/assets/retail_management/retail-stores.js"></script>
+{% if owner_navigation %}<p><a href="/retail-owner">Кабинет владельца</a></p>{% endif %}
+<section>
+	<div class="staff-fields">
+		<label>Организация <select id="store-company"></select></label>
+		<label>Название, код или адрес <input type="search" id="store-search"></label>
+		<label>Статус <select id="store-state"><option value="">Все</option><option value="1">Работает</option><option value="0">Приостановлена</option></select></label>
+	</div>
+	<button id="store-add" type="button" hidden>Добавить торговую точку</button>
+	<div class="staff-scroll">
+		<table class="staff-table">
+			<thead><tr><th>Магазин</th><th>Адрес</th><th>Статус</th><th>Сотрудники</th><th>Открытые смены</th><th>Склад</th><th>Единицы товара</th><th>Дата создания</th></tr></thead>
+			<tbody id="stores"></tbody>
+		</table>
+	</div>
+	<p id="stores-empty" hidden>Торговые точки не найдены.</p>
+</section>
+<section id="store-card" hidden>
+	<h2 id="store-title"></h2>
+	<p id="store-summary"></p>
+	<p id="store-report-links"></p>
+	<div class="staff-actions">
+		<button id="store-toggle" type="button" hidden></button>
+		<button id="store-card-stock" type="button">Остатки товаров</button>
+		<button id="store-history-btn" type="button">История перемещений</button>
+		<button id="store-move" type="button" hidden>Переместить товары</button>
+	</div>
+	<h3>Сотрудники</h3>
+	{% if owner_navigation %}<p><a id="store-staff-link" href="/retail-staff">Управление сотрудниками</a></p>{% endif %}
+	<ul id="store-staff"></ul>
+	<h3>Открытые смены</h3>
+	<ul id="store-shifts"></ul>
+	<div id="store-history" hidden>
+		<h3>История перемещений</h3>
+		<div class="staff-scroll">
+			<table class="staff-table">
+				<thead><tr><th>Документ</th><th>Дата и время</th><th>Товары и направление</th><th>Статус</th><th>Автор</th></tr></thead>
+				<tbody id="store-movements"></tbody>
+			</table>
+		</div>
+		<p id="movements-empty" hidden>Перемещений пока нет.</p>
+	</div>
+</section>
+<section id="store-stock">
+	<h2>Остатки товаров</h2>
+	<form id="store-stock-form">
+		<div class="staff-fields">
+			<label>Торговая точка <select name="store"></select></label>
+			<label>Категория <input name="category"></label>
+			<label>Артикул модели <input name="model"></label>
+			<label>Артикул варианта <input name="sku"></label>
+			<label>Размер <input name="size"></label>
+			<label>Цвет <input name="color"></label>
+		</div>
+		<button type="submit">Показать остатки</button>
+	</form>
+	<p id="store-stock-totals" aria-live="polite"></p>
+	<div class="staff-scroll">
+		<table class="staff-table">
+			<thead><tr><th>Точка</th><th>Артикул</th><th>Товар</th><th>Категория</th><th>Остаток</th><th>Себестоимость запаса</th><th>Стоимость по рознице</th></tr></thead>
+			<tbody id="store-stock-rows"></tbody>
+		</table>
+	</div>
+</section>
+<dialog id="store-create-dialog">
+	<form id="store-create-form">
+		<h2>Добавить торговую точку</h2>
+		<div class="staff-fields">
+			<label>Название <input name="store_name" required maxlength="80"></label>
+			<label>Код <input name="store_code" required maxlength="32" pattern="[A-Za-z0-9][A-Za-z0-9_\-]*"></label>
+			<label>Адрес <input name="address" required maxlength="500"></label>
+			<label>Организация <select name="company" required></select></label>
+		</div>
+		<p role="status"></p>
+		<button type="submit">Добавить</button>
+		<button type="button" data-close>Отмена</button>
+	</form>
+</dialog>
+<dialog id="store-transfer-dialog">
+	<form id="store-transfer-form">
+		<h2>Переместить товары</h2>
+		<div class="staff-fields">
+			<label>Отправитель <input name="source_label" readonly></label>
+			<label>Получатель <select name="target" required></select></label>
+			<label>Название, артикул или штрихкод <input id="transfer-search" type="search"></label>
+		</div>
+		<button id="transfer-find" type="button">Найти на складе</button>
+		<ul id="transfer-results"></ul>
+		<ul id="transfer-cart"></ul>
+		<p role="status"></p>
+		<button type="submit">Подтвердить перемещение</button>
+		<button type="button" data-close>Отмена</button>
+	</form>
+</dialog>
+<dialog id="store-close-dialog">
+	<form id="store-close-form">
+		<h2>Закрыть смену заблокированного кассира</h2>
+		<p>Укажите фактические суммы по видам оплаты перед проведением закрытия.</p>
+		<div class="staff-fields" id="store-counted"></div>
+		<p role="status"></p>
+		<button type="submit">Подтвердить закрытие</button>
+		<button type="button" data-close>Отмена</button>
+	</form>
+</dialog>
+{% endblock %}

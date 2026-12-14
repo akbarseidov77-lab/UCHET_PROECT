@@ -37,3 +37,6 @@ Journal Entry,Бухгалтерская операция
 Email,Электронная почта
 Email is required.,Укажите электронную почту.
 Invalid Login. Try again.,Не удалось войти. Проверьте почту и пароль.
+Retail Store,Торговая точка
+Retail Store Manager,Управляющий торговыми точками
+Retail Transfer Request,Запрос перемещения товара

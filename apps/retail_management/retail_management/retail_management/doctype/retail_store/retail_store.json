@@ -1,0 +1,76 @@
+{
+ "doctype": "DocType",
+ "name": "Retail Store",
+ "module": "Retail Management",
+ "autoname": "Prompt",
+ "engine": "InnoDB",
+ "field_order": [
+  "store_name",
+  "store_code",
+  "address",
+  "active",
+  "company",
+  "warehouse",
+  "cost_center",
+  "pos_template"
+ ],
+ "fields": [
+  {
+   "fieldname": "store_name",
+   "label": "Название",
+   "fieldtype": "Data",
+   "reqd": 1
+  },
+  {
+   "fieldname": "store_code",
+   "label": "Код",
+   "fieldtype": "Data",
+   "reqd": 1
+  },
+  {
+   "fieldname": "address",
+   "label": "Адрес",
+   "fieldtype": "Small Text"
+  },
+  {
+   "fieldname": "active",
+   "label": "Работает",
+   "fieldtype": "Check",
+   "default": "1"
+  },
+  {
+   "fieldname": "company",
+   "label": "Организация",
+   "fieldtype": "Link",
+   "options": "Company",
+   "reqd": 1
+  },
+  {
+   "fieldname": "warehouse",
+   "label": "Склад",
+   "fieldtype": "Link",
+   "options": "Warehouse",
+   "reqd": 1,
+   "unique": 1
+  },
+  {
+   "fieldname": "cost_center",
+   "label": "Центр затрат",
+   "fieldtype": "Link",
+   "options": "Cost Center",
+   "reqd": 1
+  },
+  {
+   "fieldname": "pos_template",
+   "label": "Базовый профиль кассы",
+   "fieldtype": "Link",
+   "options": "POS Profile",
+   "reqd": 1,
+   "unique": 1
+  }
+ ],
+ "permissions": [],
+ "track_changes": 1,
+ "sort_field": "creation",
+ "sort_order": "DESC"
+}

@@ -7,3 +7,12 @@ msgstr ""
 
 msgid "Retail Management"
 msgstr "Управление магазином"
+
+msgid "Retail Store"
+msgstr "Торговая точка"
+
+msgid "Retail Store Manager"
+msgstr "Управляющий торговыми точками"
+
+msgid "Retail Transfer Request"
+msgstr "Запрос перемещения товара"
