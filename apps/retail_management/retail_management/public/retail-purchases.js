@@ -249,7 +249,11 @@
 		el("supplier-card").scrollIntoView({ block: "start" });
 	}
 
+	let scanDraft = 0;
+	let purchaseScan;
 	function resetDraft(record) {
+		scanDraft++;
+		el("purchase-scan").value = "";
 		draft = record?.receipt;
 		head.reset();
 		cart.clear();
@@ -355,6 +359,7 @@
 	}
 
 	async function saveReceipt(action, bill, payment) {
+		await purchaseScan.idle();
 		const result = await mutate("purchases.save_receipt", receiptPayload(action, bill, payment));
 		el("purchase-draft").hidden = true;
 		message(action === "draft" ? "Черновик сохранён" : "Поступление проведено");
@@ -444,6 +449,9 @@
 		el("purchase-bill").hidden = receipt.status !== 1 || Boolean(receipt.is_return || invoices.length);
 		el("purchase-return").hidden = receipt.status !== 1 || Boolean(receipt.is_return) ||
 			!items.some((row) => row.qty > row.returned);
+		const print = el("purchase-labels");
+		print.hidden = receipt.status !== 1 || !!receipt.is_return;
+		print.href = "/retail-labels?" + new URLSearchParams({ company: company.value, receipt: name });
 		el("purchase-native").hidden = !receipt.url;
 		if (receipt.url) el("purchase-native").href = receipt.url;
 		const lines = el("purchase-card-lines");
@@ -510,6 +518,26 @@
 				debounce = setTimeout(() => supplierOptions(input.value).catch(showError), 220);
 			};
 		}
+		purchaseScan = RetailScanner.bind(el("purchase-scan"), async (code, context) => {
+			if (!context.store) throw new Error("Выберите точку поступления.");
+			const product = await call("barcodes.lookup", { code, store: context.store,
+				company: context.company, purpose: "purchase" });
+			if (scanDraft !== context.version || head.elements.store.value !== context.store ||
+				company.value !== context.company) throw new Error("Закупка изменилась. Повторите сканирование.");
+			const existing = cart.get(product.name);
+			if (existing) {
+				if (context.prices.has(product.name) && existing.price !== context.prices.get(product.name)) {
+					throw new Error("Цена строки изменилась. Проверьте закупочные условия и повторите сканирование.");
+				}
+				existing.qty = (existing.qty || 0) + 1;
+			} else addProduct(product);
+			renderCart();
+		}, {
+			capture: () => ({ store: head.elements.store.value, company: company.value, version: scanDraft,
+				prices: new Map([...cart].map(([sku, row]) => [sku, row.price])) }),
+			onError: showError,
+		});
+		el("purchase-scan-add").onclick = purchaseScan;
 		bind("purchase-search", "submit", (event) => { event.preventDefault(); return searchProducts(); });
 		click("purchase-more-products", () => searchProducts(productPage + 1));
 		click("purchase-size-run", () => {

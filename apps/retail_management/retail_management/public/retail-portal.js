@@ -64,12 +64,9 @@ if (document.querySelector("#retail-cashier")) {
 	}
 	loadShift();
 
-	document.querySelector("#retail-search").addEventListener("submit", async (event) => {
-		event.preventDefault();
-		const query = document.querySelector("#retail-query").value.trim();
-		if (!query) return;
+	const scan = RetailScanner.bind(document.querySelector("#retail-query"), async (query) => {
 		product.textContent = "Ищем товар…";
-		const button = event.currentTarget.querySelector("button");
+		const button = document.querySelector("#retail-search button");
 		button.disabled = true;
 		try {
 			const item = await cashier("lookup", { query });
@@ -92,5 +89,9 @@ if (document.querySelector("#retail-cashier")) {
 		} finally {
 			button.disabled = false;
 		}
+	});
+	document.querySelector("#retail-search").addEventListener("submit", (event) => {
+		event.preventDefault();
+		scan();
 	});
 }

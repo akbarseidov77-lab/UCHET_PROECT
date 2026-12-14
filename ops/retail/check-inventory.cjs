@@ -86,7 +86,7 @@ async function run() {
 		await content.getByLabel("Факт " + extra).fill("3");
 		await content.getByLabel("Цена излишка " + extra).fill("1500");
 		await content.getByLabel("Основание " + extra).fill("Найдена единица");
-		await content.getByLabel("Сканирование штрихкода").fill(barcode);
+		await owner.getByLabel("Сканирование штрихкода").fill(barcode);
 		await btn("Учесть сканирование").click();
 		await owner.waitForFunction((sku) =>
 			document.querySelector('[aria-label="Факт ' + sku + '"]').value === "4", extra);

@@ -39,6 +39,10 @@
 		<label>Дата поступления <input name="date" type="date" required></label>
 		<label>Номер накладной поставщика <input name="delivery_note" maxlength="100"></label>
 	</form>
+	<div class="staff-fields">
+		<label>Сканирование штрихкода <input id="purchase-scan" type="text" autocomplete="off"></label>
+		<button id="purchase-scan-add" type="button">Учесть сканирование</button>
+	</div>
 	<form id="purchase-search">
 		<div class="staff-fields">
 			<label>Название, артикул или штрихкод <input name="query" type="search"></label>
@@ -68,6 +72,7 @@
 	</div>
 </section>
 <section id="purchase-card" hidden>
+	<p><a id="purchase-labels" hidden>Напечатать этикетки</a></p>
 	<h2 id="purchase-title"></h2>
 	<p id="purchase-summary"></p>
 	<p id="purchase-reason"></p>

@@ -190,7 +190,9 @@ def lookup(**fields):
 	profile = _scope()
 	query = _text(fields["query"])
 	# Use exact SKU or barcode. No free-form filters, field lists or warehouse parameters.
-	code = frappe.db.get_value("Item Barcode", {"barcode": query}, "parent") or query
+	from retail_management.barcodes import registered_parent
+
+	code = registered_parent(query) or query
 	item = _product(profile, code)
 	attrs = frappe.get_all("Item Variant Attribute", filters={"parent": code, "parenttype": "Item"},
 		fields=["attribute", "attribute_value"])
