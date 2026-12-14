@@ -3,6 +3,7 @@
 import frappe
 
 from retail_management.catalog_schema import ARCHIVED
+from retail_management.barcode_schema import INTERNAL
 
 HISTORY = (
 	"Stock Ledger Entry", "Sales Invoice Item", "POS Invoice Item", "Purchase Receipt Item",
@@ -11,6 +12,9 @@ HISTORY = (
 
 
 def protect_sku(doc, method=None, old=None, new=None, merge=False):
+	if (frappe.get_meta("Item Barcode").has_field(INTERNAL)
+		and frappe.db.exists("Item Barcode", {"parenttype": "Item", "parent": doc.name, INTERNAL: 1})):
+		frappe.throw("Артикул имеет постоянный внутренний штрихкод. Используйте архив.")
 	if any(frappe.db.exists(doctype, {"item_code": doc.name}) for doctype in HISTORY):
 		frappe.throw("Артикул связан с учётными документами. Сохраните карточку и её идентификатор.")
 

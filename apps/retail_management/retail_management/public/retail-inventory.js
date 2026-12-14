@@ -14,6 +14,7 @@
 	let view;
 	let page = 1;
 	let refreshed;
+	let activeCount;
 	let pending = Promise.resolve();
 
 	function node(tag, text, attrs = {}) {
@@ -117,6 +118,12 @@
 			body: JSON.stringify(payload),
 		});
 	}
+	const scan = RetailScanner.bind($("scan-code"), (code, name) => task(async () => {
+		if (!activeCount || activeCount.name !== name) throw new Error("Черновик изменился. Повторите сканирование.");
+		await activeCount.save({ scan: code }, true);
+	}), { capture: () => activeCount?.name, onError: showError, serial: false });
+	$("scan-form").onsubmit = (event) => { event.preventDefault(); scan(); };
+
 	function confirm(title, contents, label, action) {
 		$("dialog-title").textContent = title;
 		$("dialog-body").replaceChildren(contents);
@@ -390,18 +397,13 @@
 		}
 		body.replaceChildren(info, actions);
 		$("pages").hidden = true;
+		$("scan-form").hidden = !draft;
+		activeCount = draft ? { name, save } : null;
 		if (draft) {
-			const scan = form(async (f) => {
-				if (await save({ scan: f.elements.code.value.trim() }, true)) {
-					body.querySelector('[name="code"]').focus();
-				}
-			});
-			scan.append(field("Сканирование штрихкода", input("code", "text", "", { required: "" })),
-				node("button", "Учесть сканирование"));
 			const add = form(async (f) => save({ add: f.elements.sku.value.trim() }, true));
 			add.append(field("Добавить по артикулу", input("sku", "text", "", { required: "" })),
 				node("button", "Добавить товар"));
-			body.append(scan, add, picker((sku) => save({ add: sku }, true)));
+			body.append(add, picker((sku) => save({ add: sku }, true)));
 		}
 		body.append(table(["Товар", "Артикул", "Размер / цвет", "По учёту", "Фактически",
 			"Разница", "Цена излишка", "Основание", "Изменение стоимости", "Документ"],
@@ -427,6 +429,8 @@
 	}
 	async function change(next, reset = true) {
 		view = next;
+		activeCount = null;
+		$("scan-form").hidden = true;
 		if (reset) page = 1;
 		$("title").textContent = headings[view];
 		for (const button of $("nav").querySelectorAll("button")) {

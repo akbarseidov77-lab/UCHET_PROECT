@@ -20,8 +20,8 @@ function catAmount(amount, code) {
 const catValues = (values) => values.filter(Boolean).join(" · ") || "—";
 const catDate = (value) => value?.slice(0, 16).replace("T", " ") || "—";
 
-function catalogRpc(method, data, post = false) {
-	return rpc("retail_management.catalog." + method + (post ? "" : "?" + new URLSearchParams(data)), post ? {
+function catalogRpc(method, data, post = false, module = "catalog") {
+	return rpc("retail_management." + module + "." + method + (post ? "" : "?" + new URLSearchParams(data)), post ? {
 		method: "POST",
 		headers: {
 			"Content-Type": "application/json",
@@ -156,7 +156,15 @@ async function catOpen(sku, variant_page = 1) {
 	const description = new DOMParser().parseFromString(item.description || "", "text/html").body.textContent;
 	catNode("catalog-description").textContent = description;
 	for (const id of ["catalog-edit", "catalog-variants-add"]) catNode(id).hidden = !item.has_variants;
-	for (const id of ["catalog-price", "catalog-barcode", "catalog-purchases", "catalog-repricing"]) catNode(id).hidden = !!item.has_variants;
+	for (const id of ["catalog-price", "catalog-barcode", "catalog-purchases", "catalog-repricing", "catalog-generate",
+		"catalog-label-link", "catalog-price-link", "catalog-repeat-link"]) catNode(id).hidden = !!item.has_variants;
+	const labelContext = { company: catFilters.elements.company.value, sku: item.name };
+	for (const [id, extra] of [["catalog-label-link", {}], ["catalog-price-link", { kind: "price" }],
+		["catalog-repeat-link", { history: "1" }]]) {
+		catNode(id).href = "/retail-labels?" + new URLSearchParams({ ...labelContext, ...extra });
+	}
+	catNode("catalog-generate").disabled = item.archived;
+
 	catNode("catalog-photo-remove").hidden = !item.own_photo;
 	catNode("catalog-state").textContent = item.archived ? "Активировать" : "Архивировать";
 	const rows = catNode("catalog-variant-list");
@@ -372,6 +380,21 @@ catNode("catalog-dictionary").onclick = () => catDialog("Размеры и цв�
 	await catLoadOptions();
 });
 
+catNode("catalog-generate").onclick = async () => {
+	const sku = catDetail.item.name;
+	const company = catFilters.elements.company.value;
+	const selection = { scope: "selected", skus: [sku], value: "" };
+	try {
+		const plan = await catalogRpc("plan", { company, selection }, true, "barcodes");
+		const result = await catalogRpc("generate", { company, selection, token: plan.token,
+			key: crypto.randomUUID() }, true, "barcodes");
+		await catOpen(sku);
+		notice.textContent = "Внутренний код " + result.rows[0].code;
+		notice.hidden = false;
+	} catch (error) {
+		showError(error);
+	}
+};
 catNode("catalog-barcode").onclick = () => {
 	const sku = catDetail.item.name;
 	catDialog("Штрихкоды", () => catField("Один код на строку", "codes", { type: "textarea", value: catDetail.barcodes.join("\n") }),

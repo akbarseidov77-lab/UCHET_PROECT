@@ -3,7 +3,7 @@ name = "retail_management"
 version = "0.1.0"
 description = "Frappe extensions for clothing retail"
 requires-python = ">=3.14,<3.15"
-dependencies = ["Pillow>=11"]
+dependencies = ["Pillow>=11", "python-barcode==0.16.1", "reportlab==4.4.10"]
 
 [build-system]
 requires = ["flit_core>=3.4,<4"]

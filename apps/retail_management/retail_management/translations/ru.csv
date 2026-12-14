@@ -51,3 +51,6 @@ Material Receipt,Оприходование товара
 Material Issue,Списание товара
 Opening Stock,Начальный остаток
 Stock Ageing,Возраст запасов
+Retail Label Manager,Уполномоченный сотрудник по этикеткам
+Retail Label Job,Задание печати этикеток
+Retail Label Settings,Настройки печати этикеток

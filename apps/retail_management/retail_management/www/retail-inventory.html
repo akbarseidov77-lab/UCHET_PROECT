@@ -27,6 +27,10 @@
 		<label data-filter>Наличие<select name="availability"><option value="">Все</option><option value="in">В наличии</option><option value="zero">Отсутствуют</option><option value="low">Ниже порога</option></select></label>
 		<button>Применить фильтры</button>
 	</form>
+	<form id="inv-scan-form" class="staff-fields" hidden>
+		<label>Сканирование штрихкода<input id="inv-scan-code" type="text" autocomplete="off"></label>
+		<button>Учесть сканирование</button>
+	</form>
 	<div id="inv-body"></div>
 	<div id="inv-pages" class="catalog-actions" hidden>
 		<button type="button" id="inv-prev">Назад</button><span id="inv-page"></span>

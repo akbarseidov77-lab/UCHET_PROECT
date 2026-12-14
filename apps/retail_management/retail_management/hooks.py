@@ -13,11 +13,13 @@ role_home_page = {
 	"Retail Store Owner": "/retail-owner",
 	"Retail Purchase Manager": "/retail-purchases",
 	"Retail Inventory Manager": "/retail-inventory",
+	"Retail Label Manager": "/retail-labels",
 }
 
 doc_events = {
 	"Purchase Order": {"before_submit": "retail_management.purchase_schema.verify_supplier"},
-	"Item": {"before_rename": "retail_management.catalog_documents.protect_sku",
+	"Item": {"before_validate": "retail_management.barcodes.protect_codes",
+		"before_rename": "retail_management.catalog_documents.protect_sku",
 		"on_trash": "retail_management.catalog_documents.protect_sku"},
 	"POS Opening Entry": {"before_submit": "retail_management.store_documents.verify_posting"},
 	"POS Invoice": {"before_submit": ["retail_management.store_documents.verify_posting",

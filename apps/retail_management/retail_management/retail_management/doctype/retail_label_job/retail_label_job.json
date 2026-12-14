@@ -1,0 +1,52 @@
+{
+ "doctype": "DocType",
+ "name": "Retail Label Job",
+ "module": "Retail Management",
+ "autoname": "hash",
+ "engine": "InnoDB",
+ "field_order": [
+  "company",
+  "receipt",
+  "kind",
+  "template_name",
+  "copies",
+  "snapshot"
+ ],
+ "permissions": [],
+ "fields": [
+  {
+   "fieldname": "company",
+   "fieldtype": "Link",
+   "label": "Организация",
+   "options": "Company"
+  },
+  {
+   "fieldname": "receipt",
+   "fieldtype": "Link",
+   "label": "Поступление",
+   "options": "Purchase Receipt"
+  },
+  {
+   "fieldname": "kind",
+   "fieldtype": "Data",
+   "label": "Вид печати"
+  },
+  {
+   "fieldname": "template_name",
+   "fieldtype": "Data",
+   "label": "Шаблон"
+  },
+  {
+   "fieldname": "copies",
+   "fieldtype": "Int",
+   "label": "Тираж"
+  },
+  {
+   "fieldname": "snapshot",
+   "fieldtype": "Long Text",
+   "label": "Макет и данные печати"
+  }
+ ],
+ "sort_field": "creation",
+ "sort_order": "DESC"
+}

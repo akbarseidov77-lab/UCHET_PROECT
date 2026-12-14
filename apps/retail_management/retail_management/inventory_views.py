@@ -57,10 +57,11 @@ def _products(fields, *, active=False):
 	if value := fields.get("query"):
 		term = _text(value)
 		mask = "%" + term.lower().replace("%", "").replace("_", "") + "%"
-		barcode = frappe.qb.DocType("Item Barcode")
-		exact = frappe.qb.from_(barcode).select(barcode.parent).where(barcode.barcode == term)
+		from retail_management.barcodes import registered_parent
+
+		barcode_sku = registered_parent(term) or ""
 		query = query.where(Criterion.any([Lower(item.name).like(mask), Lower(item.item_name).like(mask),
-			Lower(item[LEGACY]).like(mask), item.name.isin(exact)]))
+			Lower(item[LEGACY]).like(mask), (item.name == barcode_sku)]))
 	return query, item
 
 

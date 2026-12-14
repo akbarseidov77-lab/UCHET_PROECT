@@ -1,0 +1,68 @@
+{% extends "templates/retail_portal.html" %}
+{% block page %}
+<script defer src="/assets/retail_management/retail-labels.js"></script>
+{% if owner_navigation %}<p><a href="/retail-owner">Управление магазином</a> · <a href="/retail-catalog">Каталог товаров</a> · <a href="/retail-purchases">Закупки</a></p>{% endif %}
+<section id="labels-app">
+	<form id="labels-filter" class="staff-fields">
+		<label>Организация<select name="company"></select></label>
+		<label>Торговая точка<select name="store"></select></label>
+		<label>Поиск по товару, артикулу или коду<input name="query" type="search" maxlength="140"></label>
+		<label>Категория<select name="category"></select></label>
+		<label>Артикул модели<input name="model" maxlength="140"></label>
+		<label>Номер поступления<input name="receipt" maxlength="140"></label>
+		<label>Наличие кода<select name="status">
+			<option value="">Все товары</option><option value="present">Есть штрихкод</option>
+			<option value="absent">Нет штрихкода</option><option value="no_internal">Нет внутреннего</option>
+		</select></label>
+		<button>Найти товары</button>
+	</form>
+	<div class="catalog-actions">
+		<label>Вид печати <select id="labels-kind"><option value="label">Этикетки</option><option value="price">Ценники</option></select></label>
+		<button type="button" id="labels-prepare">Подготовить выбранные</button>
+		<button type="button" id="labels-receipt" hidden>Подготовить всё поступление</button>
+		<button type="button" id="labels-generate">Массовая генерация</button>
+		<button type="button" id="labels-history">Журнал заданий</button>
+	</div>
+	<p id="labels-status" role="status"></p>
+	<details id="labels-settings">
+		<summary>Настройки печати и сканера</summary>
+		<form class="staff-fields" id="labels-style">
+			<label>Формат<select name="template">
+				<option value="40x30">40 × 30 мм</option><option value="58x40">58 × 40 мм</option>
+				<option value="50x30">50 × 30 мм</option><option value="a4">A4 · 58 × 40 мм</option>
+				<option value="custom">Пользовательский</option>
+			</select></label>
+			<label data-custom>Ширина, мм<input name="width" type="number" min="30" max="160" step="0.1" required></label>
+			<label data-custom>Высота, мм<input name="height" type="number" min="22" max="160" step="0.1" required></label>
+			<label>Ориентация A4 или своего размера<select name="orientation">
+				<option value="landscape">Альбомная</option><option value="portrait">Книжная</option>
+			</select></label>
+			<label>Поле этикетки, мм<input name="margin" type="number" min="0" max="10" step="0.1" required></label>
+			<label>Поле листа A4, мм<input name="sheet_margin" type="number" min="0" max="25" step="0.1" required></label>
+			<label>Интервал на A4, мм<input name="gap" type="number" min="0" max="15" step="0.1" required></label>
+			<label>Текст, пт<input name="text_size" type="number" min="6" max="14" step="0.1" required></label>
+			<label>Штрихкод<select name="position"><option value="bottom">Внизу</option><option value="top">Вверху</option></select></label>
+			<label>Фирменное название<input name="brand" maxlength="100"></label>
+			<label><input name="show_store" type="checkbox"> Название магазина</label>
+			<label><input name="show_logo" type="checkbox"> Логотип организации</label>
+			<label><input name="show_attributes" type="checkbox"> Размер и цвет</label>
+			<label><input name="show_sku" type="checkbox"> Артикул</label>
+			<label><input name="show_price" type="checkbox"> Розничная цена на этикетке</label>
+			<button>Сохранить настройки печати</button>
+		</form>
+		<label>Суффикс USB-сканера на этом рабочем месте<select id="labels-suffix">
+			<option value="Enter">Enter</option><option value="Tab">Tab или Enter</option>
+		</select></label>
+	</details>
+	<div id="labels-body"></div>
+	<div id="labels-page" class="catalog-actions" hidden>
+		<button type="button" id="labels-back">Назад</button><span id="labels-page-number"></span>
+		<button type="button" id="labels-next">Далее</button>
+	</div>
+</section>
+<dialog id="labels-dialog" aria-labelledby="labels-dialog-title">
+	<h2 id="labels-dialog-title"></h2>
+	<div id="labels-dialog-body"></div>
+	<div id="labels-dialog-actions" class="catalog-actions"></div>
+</dialog>
+{% endblock %}

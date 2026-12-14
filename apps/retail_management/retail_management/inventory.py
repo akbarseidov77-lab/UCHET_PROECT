@@ -298,7 +298,9 @@ def update_count(**fields):
 	if add and scan:
 		_fail("invalid_fields", "Выберите ручное добавление или сканирование.")
 	if scan:
-		add = frappe.db.get_value("Item Barcode", {"barcode": _text(scan)}, "parent")
+		from retail_management.barcodes import registered_parent
+
+		add = registered_parent(_text(scan))
 		if not add:
 			_fail("unknown_barcode", "Штрихкод не найден в каталоге.")
 	if add:

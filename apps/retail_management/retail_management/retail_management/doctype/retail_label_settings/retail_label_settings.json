@@ -1,0 +1,27 @@
+{
+ "doctype": "DocType",
+ "name": "Retail Label Settings",
+ "module": "Retail Management",
+ "autoname": "field:company",
+ "engine": "InnoDB",
+ "field_order": [
+  "company",
+  "settings_json"
+ ],
+ "permissions": [],
+ "fields": [
+  {
+   "fieldname": "company",
+   "fieldtype": "Link",
+   "label": "Организация",
+   "options": "Company"
+  },
+  {
+   "fieldname": "settings_json",
+   "fieldtype": "Long Text",
+   "label": "Настройки печати"
+  }
+ ],
+ "sort_field": "creation",
+ "sort_order": "DESC"
+}

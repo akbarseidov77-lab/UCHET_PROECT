@@ -6,6 +6,7 @@ OUTLET_FIELD = "retail_outlet_template"
 
 def install():
 	from retail_management.store_model import migrate
+	from retail_management.barcode_schema import install as install_barcodes
 	from retail_management.catalog_schema import install as install_catalog
 	from retail_management.inventory_schema import install as install_inventory
 	from retail_management.purchase_schema import install as install_purchases
@@ -19,6 +20,7 @@ def install():
 	install_catalog()
 	install_purchases()
 	install_inventory()
+	install_barcodes()
 
 
 def after_install():

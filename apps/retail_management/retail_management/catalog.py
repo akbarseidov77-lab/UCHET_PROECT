@@ -313,8 +313,11 @@ def variants(**fields):
 @_endpoint("POST", retry=True)
 def barcodes(**fields):
 	_fields(fields, ("sku", "codes"))
+	from retail_management.barcodes import INTERNAL_PATTERN, locked_item
+	from retail_management.barcode_schema import INTERNAL
+
 	staff._companies()
-	doc = _locked("Item", _text(fields["sku"]))
+	doc = locked_item(_text(fields["sku"]))
 	if doc.has_variants:
 		_fail("invalid_variant", "Штрихкод назначается конкретному товару.")
 	codes = fields["codes"]
@@ -326,6 +329,10 @@ def barcodes(**fields):
 		if previous and previous != doc.name:
 			_fail("barcode_exists", "Этот штрихкод уже закреплён за другим товаром.", 409)
 	old = {row.barcode: row for row in doc.barcodes}
+	if any(row.get(INTERNAL) and code not in codes for code, row in old.items()):
+		_fail("internal_barcode", "Сохраните выданный внутренний штрихкод.", 409)
+	if any(INTERNAL_PATTERN.fullmatch(code) and code not in old for code in codes):
+		_fail("reserved_code", "Этот диапазон зарезервирован для внутренних штрихкодов.", 409)
 	doc.set("barcodes", [old.get(code) or {"barcode": code} for code in codes])
 	try:
 		_save(doc)
@@ -549,11 +556,12 @@ def _listing(fields, stores, price_list):
 	if fields["query"]:
 		term = _input(fields["query"], 140)
 		mask = "%" + term.lower().replace("%", "").replace("_", "") + "%"
-		barcode = frappe.qb.DocType("Item Barcode")
-		matching_codes = frappe.qb.from_(barcode).select(barcode.parent).where(barcode.barcode == term)
+		from retail_management.barcodes import registered_parent
+
+		barcode_sku = registered_parent(term) or ""
 		def search(row):
 			return (Lower(row.name).like(mask) | Lower(row.item_name).like(mask)
-				| Lower(row[LEGACY]).like(mask) | row.name.isin(matching_codes))
+				| Lower(row[LEGACY]).like(mask) | (row.name == barcode_sku))
 
 		if mode == "models":
 			parent = item.as_("catalog_model")

@@ -222,6 +222,7 @@ bindForm(createForm, async () => {
 });
 
 bindForm(moveForm, async () => {
+	await scanTransfer.idle();
 	if (!basket.size) throw new Error("Добавьте товары для перемещения.");
 	const payload = { source: current.name, target: moveForm.elements.target.value,
 		items: [...basket.values()].map(({ sku, qty }) => ({ sku, qty })) };
@@ -252,8 +253,10 @@ element("store-add").addEventListener("click", () => {
 	createForm.parentElement.showModal();
 });
 
+let transferVersion = 0;
 element("store-move").addEventListener("click", () => {
 	moveForm.reset();
+	transferVersion++;
 	moveForm.querySelector("[role=status]").textContent = "";
 	element("transfer-results").replaceChildren();
 	basket.clear();
@@ -281,6 +284,23 @@ element("transfer-find").addEventListener("click", async () => {
 		items(resultList, [], error.message);
 	}
 });
+
+const scanTransfer = RetailScanner.bind(element("transfer-scan"), async (code, source) => {
+	const query = new URLSearchParams({ company: source.company, store: source.name, code, purpose: "transfer" });
+	const product = await rpc("retail_management.barcodes.lookup?" + query);
+	if (transferVersion !== source.version || current.name !== source.name || !moveForm.parentElement.open) {
+		throw new Error("Перемещение изменилось. Повторите сканирование.");
+	}
+	const row = basket.get(product.name);
+	const qty = (row?.qty || 0) + 1;
+	if (qty > product.actual_qty) throw new Error("На складе отправителя недостаточно товара.");
+	basket.set(product.name, { sku: product.name, actual_qty: product.actual_qty, qty });
+	renderBasket();
+}, {
+	capture: () => ({ name: current.name, company: current.company, version: transferVersion }),
+	onError: (error) => items(element("transfer-results"), [], error.message),
+});
+element("transfer-scan-add").onclick = scanTransfer;
 
 element("store-toggle").addEventListener("click", async () => {
 	const active = !current.active;
