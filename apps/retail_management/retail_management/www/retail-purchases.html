@@ -1,0 +1,87 @@
+{% extends "templates/retail_portal.html" %}
+{% block page %}
+{% include "templates/retail_purchase_navigation.html" %}
+<section id="purchase-directory">
+	<div class="catalog-actions">
+		<button id="purchase-new" type="button" disabled>Новая закупка</button>
+		{% if purchase_order_access %}<a href="/desk/purchase-order">Заказы поставщикам</a>{% endif %}
+	</div>
+	<form id="purchase-filters">
+		<div class="staff-fields">
+			<label>С <input name="from_date" type="date"></label>
+			<label>По <input name="to_date" type="date"></label>
+			<label>Поставщик <input name="supplier" list="purchase-supplier-options"></label>
+			<label>Торговая точка <select name="store"></select></label>
+			<label>Номер документа <input name="number" type="search"></label>
+			<label>Артикул <input name="sku" type="search"></label>
+			<label>Статус поступления <select name="state"><option value="">Все</option><option value="draft">Черновик</option><option value="received">Принято</option><option value="returned">Возврат</option><option value="cancelled">Отменено</option></select></label>
+			<label>Статус оплаты <select name="payment_state"><option value="">Все</option><option value="no_invoice">Без счёта</option><option value="unpaid">Не оплачено</option><option value="partial">Частично оплачено</option><option value="paid">Оплачено</option><option value="settled">Задолженность закрыта</option></select></label>
+		</div>
+		<button type="submit">Найти закупки</button>
+	</form>
+	<div class="staff-scroll"><table class="staff-table">
+		<thead><tr><th>Документ</th><th>Дата</th><th>Поставщик</th><th>Магазин</th><th>Количество</th><th>Сумма</th><th>Поступление</th><th>Оплата</th><th>Автор</th></tr></thead>
+		<tbody id="purchase-results"></tbody>
+	</table></div>
+	<p id="purchase-empty" hidden>Закупки не найдены.</p>
+	<nav class="catalog-actions" aria-label="Страницы"><button type="button" id="purchase-prev" disabled>Назад</button><span id="purchase-page"></span><button type="button" id="purchase-next" disabled>Далее</button></nav>
+</section>
+<datalist id="purchase-supplier-options"></datalist>
+<section id="purchase-draft" hidden>
+	<h2 id="purchase-draft-title">Новая закупка</h2>
+	<div class="catalog-actions">
+		<button type="button" id="purchase-supplier-add">Добавить поставщика</button>
+		{% if owner_navigation %}<a href="/retail-catalog" target="_blank" rel="noopener">Создать модель или вариант в каталоге</a>{% endif %}
+	</div>
+	<form id="purchase-head" class="staff-fields">
+		<label>Поставщик <input name="supplier" list="purchase-supplier-options" required></label>
+		<label>Торговая точка <select name="store" required></select></label>
+		<label>Дата поступления <input name="date" type="date" required></label>
+		<label>Номер накладной поставщика <input name="delivery_note" maxlength="100"></label>
+	</form>
+	<form id="purchase-search">
+		<div class="staff-fields">
+			<label>Название, артикул или штрихкод <input name="query" type="search"></label>
+			<label>Артикул модели <input name="model"></label>
+			<label>Категория <select name="category"></select></label>
+			<label>Размер <input name="size"></label>
+			<label>Цвет <input name="color"></label>
+		</div>
+		<button type="submit">Найти товар</button>
+	</form>
+	<ul id="purchase-search-results"></ul>
+	<div class="catalog-actions">
+		<button type="button" id="purchase-more-products" hidden>Ещё результаты</button>
+		<button type="button" id="purchase-size-run" hidden>Добавить размерный ряд</button>
+		<label>Общая цена за единицу <input id="purchase-common-price" type="number" min="0.01" step="0.01"></label>
+		<button type="button" id="purchase-apply-price">Применить ко всем строкам</button>
+	</div>
+	<div class="staff-scroll"><table class="staff-table">
+		<thead><tr><th>Фото</th><th>Товар / артикул</th><th>Размер и цвет</th><th>Количество</th><th>Закупка за шт.</th><th>Сумма</th><th>Розница</th><th>Наценка / маржинальность</th><th>Действие</th></tr></thead>
+		<tbody id="purchase-lines"></tbody>
+	</table></div>
+	<p id="purchase-totals" aria-live="polite"></p>
+	<div class="catalog-actions">
+		<button type="button" id="purchase-save">Сохранить черновик</button>
+		<button type="button" id="purchase-receive">Принять товар</button>
+		<button type="button" id="purchase-close-draft">Закрыть форму</button>
+	</div>
+</section>
+<section id="purchase-card" hidden>
+	<h2 id="purchase-title"></h2>
+	<p id="purchase-summary"></p>
+	<p id="purchase-reason"></p>
+	<div class="catalog-actions">
+		<button id="purchase-edit-draft" type="button" hidden>Открыть черновик</button>
+		<button id="purchase-bill" type="button" hidden>Создать счёт поставщика</button>
+		<button id="purchase-return" type="button" hidden>Вернуть поставщику</button>
+		<a id="purchase-native" hidden>Открыть документ ERPNext</a>
+	</div>
+	<div class="staff-scroll"><table class="staff-table">
+		<thead><tr><th>Артикул / товар</th><th>Количество</th><th>Цена</th><th>Сумма</th><th>Возвращено</th></tr></thead>
+		<tbody id="purchase-card-lines"></tbody>
+	</table></div>
+	<h3>Связанные документы</h3>
+	<ul id="purchase-documents"></ul>
+</section>
+{% endblock %}

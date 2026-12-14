@@ -479,6 +479,7 @@ def _enrich(rows, stores, price_list, *, detail=False):
 		cells = stock[row.name]
 		row.qty = sum(cell["qty"] for cell in cells)
 		row.cost = sum(cell["cost"] for cell in cells) if cells else None
+		row.average_stock_cost = row.cost / row.qty if row.qty > 0 and row.cost is not None else None
 		row.archived = bool(row.pop(ARCHIVED, 0) or row.disabled)
 		if detail:
 			row.stock = cells
@@ -511,6 +512,10 @@ def listing(**fields):
 	_fields(fields, ("company", "store", "price_list", "mode", "query", "category", "model",
 		"size", "color", "availability", "status", "sort", "page"))
 	_, stores, price_list = _scope(fields)
+	return _listing(fields, stores, price_list)
+
+
+def _listing(fields, stores, price_list):
 	page = fields["page"]
 	if not re.fullmatch(r"[1-9][0-9]{0,5}", str(page)):
 		_fail("invalid_page", "Неверный номер страницы.")
@@ -600,17 +605,20 @@ def _price_history(sku, price_list):
 
 def _purchase_history(sku, company):
 	records = []
+	warehouses = {row.warehouse: row.store_name for row in frappe.get_all(STORE,
+		filters={"company": company}, fields=["warehouse", "store_name"])}
 	for doctype in ("Purchase Receipt", "Purchase Invoice"):
 		doc, line = frappe.qb.DocType(doctype), frappe.qb.DocType(doctype + " Item")
 		query = (frappe.qb.from_(doc).join(line).on(line.parent == doc.name)
 			.select(doc.name, doc.posting_date, doc.posting_time, line.qty, line.stock_qty, line.base_net_rate,
-				line.conversion_factor)
+				line.conversion_factor, doc.supplier, doc.supplier_name, line.warehouse, line.base_net_amount)
 			.where((doc.docstatus == 1) & (doc.is_return == 0) & (doc.company == company) & (line.item_code == sku)))
 		if doctype == "Purchase Invoice":
 			query = query.where((doc.update_stock == 1) & (IfNull(line.purchase_receipt, "") == ""))
 		for row in query.orderby(doc.posting_date, doc.posting_time, doc.name, order=Order.desc).limit(50).run(as_dict=True):
 			records.append({"document": row.name, "type": doctype, "date": row.posting_date,
-				"time": row.posting_time, "qty": row.stock_qty,
+				"time": row.posting_time, "qty": row.stock_qty, "supplier": row.supplier_name or row.supplier,
+				"store": warehouses.get(row.warehouse), "amount": row.base_net_amount,
 				"unit_price": row.base_net_rate / row.conversion_factor if row.conversion_factor else None})
 	return sorted(records, key=lambda row: (row["date"], str(row["time"]), row["document"]), reverse=True)[:50]
 

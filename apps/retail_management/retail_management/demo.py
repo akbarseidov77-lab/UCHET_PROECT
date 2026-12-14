@@ -118,6 +118,8 @@ def configure():
 		enable_setup_wizard_complete(app)
 	frappe.clear_cache()
 
+	from retail_management.catalog_schema import install as install_catalog
 	from retail_management.store_model import migrate
 
 	migrate()
+	install_catalog()

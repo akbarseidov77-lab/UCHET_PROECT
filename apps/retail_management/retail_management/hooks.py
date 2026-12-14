@@ -11,9 +11,11 @@ auth_hooks = ["retail_management.cashier_access.enforce_http_boundary"]
 role_home_page = {
 	"Retail Pilot Cashier": "/retail-cashier",
 	"Retail Store Owner": "/retail-owner",
+	"Retail Purchase Manager": "/retail-purchases",
 }
 
 doc_events = {
+	"Purchase Order": {"before_submit": "retail_management.purchase_schema.verify_supplier"},
 	"Item": {"before_rename": "retail_management.catalog_documents.protect_sku",
 		"on_trash": "retail_management.catalog_documents.protect_sku"},
 	"POS Opening Entry": {"before_submit": "retail_management.store_documents.verify_posting"},
@@ -33,11 +35,13 @@ doc_events = {
 	"Purchase Receipt": {
 		"before_validate": "retail_management.store_documents.assign_cost_centers",
 		"before_submit": ["retail_management.store_documents.verify_posting",
+			"retail_management.purchase_schema.verify_supplier",
 			"retail_management.catalog_documents.verify_available"],
 	},
 	"Purchase Invoice": {
 		"before_validate": "retail_management.store_documents.assign_cost_centers",
 		"before_submit": ["retail_management.store_documents.verify_posting",
+			"retail_management.purchase_schema.verify_supplier",
 			"retail_management.catalog_documents.verify_available"],
 	},
 	"Delivery Note": {"before_submit": ["retail_management.store_documents.verify_posting",

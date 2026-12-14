@@ -42,3 +42,5 @@ Retail Store Manager,Управляющий торговыми точками
 Retail Transfer Request,Запрос перемещения товара
 Item Template,Модель товара
 Retail Catalog,Розничный каталог
+Retail Purchase Manager,Управляющий закупками
+Retail Purchase Request,Запрос операции закупки
