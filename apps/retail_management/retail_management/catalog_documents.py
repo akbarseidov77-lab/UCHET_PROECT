@@ -25,7 +25,8 @@ def verify_available(doc, method=None):
 	codes = {row.item_code for row in doc.items}
 	for code in sorted(codes):
 		item = frappe.db.get_value("Item", code, ["name", ARCHIVED], as_dict=True, for_update=True)
-		if item and item.get(ARCHIVED) and not doc.get("is_return"):
+		return_issue = doc.doctype == "Stock Entry" and doc.flags.get("retail_adjustment") and doc.retail_customer_return
+		if item and item.get(ARCHIVED) and not (doc.get("is_return") or return_issue):
 			frappe.throw(f"Артикул {code} архивирован.")
 		# Mark the posting in the same transaction without changing the catalog modification date.
 		# A concurrent archive cannot then use a prior stock snapshot on repeatable-read databases.

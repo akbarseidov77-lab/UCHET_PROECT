@@ -276,6 +276,8 @@ def closing_preview(**fields):
 
 
 def _close_opening(shift, profile_name, counted):
+	from retail_management.returns import settlement_totals
+
 	profile = frappe.get_doc("POS Profile", profile_name)
 	if not isinstance(counted, dict) or set(counted) - {p.mode_of_payment for p in profile.payments}:
 		_fail("invalid_fields", "Укажите суммы по назначенным способам оплаты.")
@@ -301,6 +303,12 @@ def _close_opening(shift, profile_name, counted):
 			if owned is not None:
 				owned.opening_amount = flt(balance.opening_amount, 2)
 				owned.expected_amount = flt(owned.expected_amount + owned.opening_amount, 2)
+		for mode, amounts in settlement_totals(shift, lock=True).items():
+			owned = reconciliation.get(mode)
+			if owned is None:
+				owned = doc.append("payment_reconciliation", {"mode_of_payment": mode, "expected_amount": 0})
+				reconciliation[mode] = owned
+			owned.expected_amount = flt(owned.expected_amount + amounts["receipts"] - amounts["refunds"], 2)
 		if not reconciliation.keys() <= counted.keys():
 			_fail("invalid_fields", "Укажите фактические суммы по всем использованным способам оплаты.")
 		for row in doc.payment_reconciliation:
@@ -358,6 +366,7 @@ def _post_invoice(doc, payment):
 	doc.update({"owner": frappe.session.user, "modified_by": frappe.session.user,
 		"creation": stamp, "modified": stamp})
 	doc.flags.keep_user_and_timestamp = True
+	doc.flags.retail_discount = bool(doc.retail_discount_request)
 	with _posting_permissions():
 		_prepare_invoice(doc)
 		selected = next((row for row in doc.payments if row.mode_of_payment == payment), None)

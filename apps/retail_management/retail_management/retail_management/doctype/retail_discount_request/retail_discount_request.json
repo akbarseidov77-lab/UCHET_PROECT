@@ -1,0 +1,120 @@
+{
+ "doctype": "DocType",
+ "name": "Retail Discount Request",
+ "module": "Retail Management",
+ "autoname": "hash",
+ "engine": "InnoDB",
+ "track_changes": 1,
+ "field_order": [
+  "scope_key",
+  "company",
+  "warehouse",
+  "shift",
+  "profile",
+  "state",
+  "basket_hash",
+  "snapshot",
+  "basis",
+  "decision",
+  "decided_by",
+  "decided_at",
+  "expires_at",
+  "terms",
+  "sale"
+ ],
+ "fields": [
+  {
+   "fieldname": "scope_key",
+   "fieldtype": "Data",
+   "label": "Ключ продажи",
+   "unique": 1,
+   "reqd": 1
+  },
+  {
+   "fieldname": "company",
+   "fieldtype": "Link",
+   "label": "Организация",
+   "options": "Company",
+   "reqd": 1
+  },
+  {
+   "fieldname": "warehouse",
+   "fieldtype": "Link",
+   "label": "Склад",
+   "options": "Warehouse",
+   "reqd": 1
+  },
+  {
+   "fieldname": "shift",
+   "fieldtype": "Link",
+   "label": "Кассовая смена",
+   "options": "POS Opening Entry",
+   "reqd": 1
+  },
+  {
+   "fieldname": "profile",
+   "fieldtype": "Link",
+   "label": "Профиль кассы",
+   "options": "POS Profile",
+   "reqd": 1
+  },
+  {
+   "fieldname": "state",
+   "fieldtype": "Select",
+   "label": "Состояние",
+   "options": "Pending\nApproved\nRejected\nCancelled\nUsed",
+   "reqd": 1
+  },
+  {
+   "fieldname": "basket_hash",
+   "fieldtype": "Data",
+   "label": "Отпечаток корзины",
+   "reqd": 1
+  },
+  {
+   "fieldname": "snapshot",
+   "fieldtype": "Long Text",
+   "label": "Исходная котировка",
+   "reqd": 1
+  },
+  {
+   "fieldname": "basis",
+   "fieldtype": "Long Text",
+   "label": "Основание",
+   "reqd": 1
+  },
+  {
+   "fieldname": "decision",
+   "fieldtype": "Long Text",
+   "label": "Решение"
+  },
+  {
+   "fieldname": "decided_by",
+   "fieldtype": "Link",
+   "label": "Согласовал",
+   "options": "User"
+  },
+  {
+   "fieldname": "decided_at",
+   "fieldtype": "Datetime",
+   "label": "Время решения"
+  },
+  {
+   "fieldname": "expires_at",
+   "fieldtype": "Datetime",
+   "label": "Действует до"
+  },
+  {
+   "fieldname": "terms",
+   "fieldtype": "Long Text",
+   "label": "Параметры скидки"
+  },
+  {
+   "fieldname": "sale",
+   "fieldtype": "Link",
+   "label": "Продажа",
+   "options": "Sales Invoice"
+  }
+ ],
+ "permissions": []
+}

@@ -26,7 +26,7 @@
 	}
 	function key(kind) {
 		return "retail-pos:" + context.device_scope + ":" +
-			(kind === "cart" ? context.shift + ":cart" : "pending");
+			(kind === "pending" ? kind : context.shift + ":" + kind);
 	}
 	function read(kind) {
 		try { return JSON.parse(localStorage.getItem(key(kind))); } catch { return null; }
@@ -43,8 +43,8 @@
 		return error instanceof TypeError || !navigator.onLine ? "Нет связи с сервером. Повторите попытку."
 			: error.message;
 	}
-	async function call(method, values = {}, post = false) {
-		const response = await fetch(apiRoot + method + (post ? "" : "?" + new URLSearchParams(values)), post ? {
+	async function call(method, values = {}, post = false, root = apiRoot) {
+		const response = await fetch(root + method + (post ? "" : "?" + new URLSearchParams(values)), post ? {
 			method: "POST", headers: { "Content-Type": "application/json", "X-Frappe-CSRF-Token": csrf },
 			body: JSON.stringify(values),
 		} : { cache: "no-store" });
@@ -161,6 +161,7 @@
 		$("quantity").textContent = rows.reduce((sum, row) => sum + row.qty, 0) + " шт.";
 		$("total").textContent = money(rows.reduce((sum, row) => sum + decimal(row.qty * row.price), 0));
 		$("clear").disabled = locked || !rows.length;
+		$("discount").disabled = locked || !rows.length;
 		$("checkout").disabled = !access || !context?.shift || !!pending || busy || !navigator.onLine;
 		$("payment").disabled = locked;
 		$("scan").disabled = locked;
@@ -177,6 +178,8 @@
 	}
 	function edited() {
 		quoteKey = null;
+		save("discount", null);
+		$("discount-state").textContent = "";
 		save("cart", [...cart.values()].map(({ sku, qty, price }) => ({ sku, qty, price })));
 		renderCart();
 	}
@@ -266,20 +269,82 @@
 		})]);
 	};
 
+	const discountRoot = "/api/method/retail_management.discounts.";
+	const discountStates = { Pending: "На согласовании", Approved: "Скидка одобрена",
+		Rejected: "Запрос отклонён", Cancelled: "Скидка отозвана", Expired: "Срок согласования истёк",
+		Used: "Скидка использована" };
+	function checkoutBase(currentKey) {
+		const payment = $("payment").value;
+		if (!payment) throw new Error("Выберите способ оплаты.");
+		quoteKey = currentKey || quoteKey || crypto.randomUUID();
+		return { key: quoteKey, payment, items: items() };
+	}
+	async function discountState(saved) {
+		const state = await call("status", { key: saved.key }, false, discountRoot);
+		$("discount-state").textContent = state ? discountStates[state.state] : "";
+		return state;
+	}
+	function resetApproval() {
+		quoteKey = null;
+		save("discount", null);
+		$("discount-state").textContent = "";
+	}
+	$("payment").onchange = resetApproval;
+	$("discount").onclick = async () => {
+		try {
+			await scan.idle();
+			assertEditable();
+			const saved = read("discount");
+			const existing = saved ? await discountState(saved) : null;
+			if (existing) {
+				const panel = node("div", null);
+				panel.append(node("p", discountStates[existing.state]), node("p", existing.decision || ""));
+				const actions = existing.state === "Approved" ? [button("Проверить итог со скидкой", () => prepare(saved.key))]
+					: existing.state === "Pending" ? [] : [button("Новый запрос", () => {
+						resetApproval();
+						dialog.close();
+						$("discount").click();
+					})];
+				show("Согласование скидки", panel, actions);
+				return;
+			}
+			const base = checkoutBase();
+			const result = await call("quote", base, true);
+			const reason = node("input", null, { required: "", maxlength: "500" });
+			const panel = node("div", null);
+			const label = node("label", "Причина запроса");
+			label.append(reason);
+			panel.append(node("p", "Итог до скидки " + money(result.total)), label);
+			show("Запросить скидку", panel, [button("Отправить владельцу", async () => {
+				if (!reason.reportValidity()) return;
+				await call("request", { ...base, quote: result.quote, reason: reason.value.trim() }, true, discountRoot);
+				save("discount", { key: base.key, payment: base.payment });
+				$("discount-state").textContent = discountStates.Pending;
+				dialog.close();
+			})]);
+		} catch (error) { say(message(error)); }
+	};
+
 	async function prepare(currentKey = null, previous = null) {
 		await scan.idle();
 		assertEditable();
 		if (!cart.size) throw new Error("Добавьте товары в корзину.");
-		const payment = $("payment").value;
-		if (!payment) throw new Error("Выберите способ оплаты.");
-		const base = { key: currentKey || quoteKey || crypto.randomUUID(), payment, items: items() };
-		quoteKey = base.key;
-		const result = await call("quote", base, true);
+		const base = checkoutBase(currentKey);
+		const payment = base.payment;
+		let result;
+		try {
+			result = await call("quote", base, true);
+		} catch (error) {
+			if (error.code === "discount_changed") resetApproval();
+			throw error;
+		}
 		const content = node("div", null);
 		const old = new Map(previous ? previous.items.map((row) => [row.sku, row.price]) :
 			[...cart].map(([sku, row]) => [sku, row.price]));
 		const oldTotal = previous?.total ?? decimal([...cart.values()].reduce((sum, row) => sum + row.price * row.qty, 0));
 		const changed = oldTotal !== result.total || result.items.some((row) => decimal(old.get(row.sku)) !== decimal(row.price));
+		if (result.discount) content.append(node("p", "Согласованная скидка " + money(result.discount) +
+			" · До скидки " + money(result.before_discount), { class: "pos-alert" }));
 		if (changed) content.append(node("p", "Прежний итог " + money(oldTotal) +
 			" · Актуальный итог " + money(result.total), { class: "pos-alert" }));
 		content.append(table(["Товар", "Количество", "Цена за единицу", "Сумма"],
@@ -328,6 +393,7 @@
 	$("checkout").onclick = () => prepare().catch((error) => say(message(error)));
 	async function finish(result, shift) {
 		if (shift === context.shift) {
+			resetApproval();
 			cart.clear();
 			save("cart", null);
 		}
@@ -358,6 +424,7 @@
 				save("pending", null);
 				pending = null;
 				dialog.close();
+				if (error.code === "discount_changed") resetApproval();
 				if (error.code === "price_changed" || error.code === "quote_required") {
 					busy = false;
 					await prepare(oldKey, error.previous);
@@ -431,7 +498,7 @@
 				const data = await call("shift_totals");
 				$("totals").textContent = data.sales_count + " продаж · " + data.quantity + " шт. · Оборот " + money(data.total);
 				$("payment-totals").replaceChildren(...data.payments.map((line) => node("p",
-					line.name + " · " + money(line.sales) + (line.cash ? " · Ожидается " + money(line.expected) : ""))));
+					line.name + " · " + money(line.net) + (line.refunds ? " · Возвраты " + money(line.refunds) : "") + (line.cash ? " · Ожидается " + money(line.expected) : ""))));
 			}
 		} catch (error) { say(message(error)); }
 	}
@@ -472,7 +539,7 @@
 			const fields = node("div", null);
 			fields.append(node("p", summary.sales_count + " продаж · Оборот " + money(summary.total)));
 			const controls = new Map();
-			fields.append(table(["Оплата", "Начало", "Оборот", "Ожидается", "Факт", "Расхождение"], summary.payments.map((row) => {
+			fields.append(table(["Оплата", "Начало", "Продажи", "Доплаты", "Возвраты", "Ожидается", "Факт", "Расхождение"], summary.payments.map((row) => {
 				const input = node("input", null, { type: "number", class: "pos-number", min: "0", step: "0.01",
 					required: "", "aria-label": "Факт " + row.name });
 				const diff = node("span", "—");
@@ -480,7 +547,8 @@
 					diff.textContent = input.value === "" ? "—" : money(decimal(input.valueAsNumber - row.expected));
 				};
 				controls.set(row.name, input);
-				return [row.name, money(row.opening), money(row.sales), money(row.expected), input, diff];
+				return [row.name, money(row.opening), money(row.sales), money(row.exchange_receipts),
+					money(row.refunds), money(row.expected), input, diff];
 			})));
 			show("Закрыть смену", fields, [button("Подтвердить закрытие", async () => {
 				if ([...controls.values()].some((input) => !input.reportValidity())) return;
@@ -512,7 +580,15 @@
 		const fallback = context.payment_options.find((mode) => mode.default);
 		if (fallback) $("payment").value = fallback.name;
 		renderCart();
-		if (context.shift && !pending) await restore();
+		if (context.shift && !pending) {
+			await restore();
+			const saved = read("discount");
+			if (saved && context.payment_options.some((mode) => mode.name === saved.payment)) {
+				quoteKey = saved.key;
+				$("payment").value = saved.payment;
+				await discountState(saved);
+			}
+		}
 		if (pending) await recover(false);
 		await loadShifts();
 		await refreshHistory();

@@ -68,3 +68,12 @@ for stock_doctype in (
 	doc_events[stock_doctype]["before_cancel"] = "retail_management.store_documents.lock_for_cancellation"
 
 scheduler_events = {"daily": ["retail_management.pos.purge_quotes"]}
+
+for adjustment_doctype in ("Sales Invoice", "Payment Entry", "Stock Entry", "Journal Entry"):
+	events = doc_events.setdefault(adjustment_doctype, {})
+	submit = events.setdefault("before_submit", [])
+	submit.insert(0, "retail_management.returns_schema.authorize_links")
+	cancel = events.get("before_cancel")
+	events["before_cancel"] = [method for method in (
+		cancel, "retail_management.returns_schema.protect_links",
+	) if method]

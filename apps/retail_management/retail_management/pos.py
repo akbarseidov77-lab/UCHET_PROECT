@@ -114,6 +114,11 @@ def _checkout(profile, payment, basket, *, check_stock):
 	if getdate(shift.period_start_date) != getdate():
 		cashier._fail("shift", "Закройте смену за прошлый день и откройте новую.", 409)
 	mode = _mode(profile, payment)
+	doc, lines, snapshot = prepare(profile, basket, check_stock=check_stock)
+	return shift, mode, doc, lines, snapshot
+
+
+def prepare(profile, basket, *, check_stock):
 	price_list = frappe.db.get_value("Price List", profile.selling_price_list,
 		["enabled", "selling", "currency"], as_dict=True)
 	if not price_list or not price_list.enabled or not price_list.selling or price_list.currency != profile.currency:
@@ -130,7 +135,7 @@ def _checkout(profile, payment, basket, *, check_stock):
 		if code not in values:
 			cashier._fail("item_unavailable", f"Для артикула {code} нет действующей розничной цены.", 409)
 		lines.append({"item_code": code, "qty": qty, "uom": items[code].stock_uom, "warehouse": profile.warehouse,
-			"cost_center": profile.cost_center, "rate": values[code]})
+			"cost_center": profile.cost_center, "price_list_rate": values[code], "rate": values[code]})
 	stamp = now_datetime()
 	doc = frappe.get_doc({"doctype": "Sales Invoice", "company": profile.company, "customer": profile.customer,
 		"currency": profile.currency, "selling_price_list": profile.selling_price_list,
@@ -142,7 +147,7 @@ def _checkout(profile, payment, basket, *, check_stock):
 	snapshot = _invoice_values(doc)
 	if snapshot["total"] <= 0 or len(snapshot["items"]) != len(lines):
 		cashier._fail("configuration", "Настройки цены не позволяют провести продажу.", 409)
-	return shift, mode, doc, lines, snapshot
+	return doc, lines, snapshot
 
 
 def _invoice_values(doc):
@@ -152,11 +157,22 @@ def _invoice_values(doc):
 
 
 def create_quote(profile, key, payment, basket):
-	shift, mode, _, _, snapshot = _checkout(profile, payment, basket, check_stock=True)
-	doc = frappe.get_doc({"doctype": QUOTE, "scope_key": sale_scope(profile, key),
-		"shift": shift.name, "basket_hash": cashier._hash([payment, basket]), "snapshot": json.dumps(snapshot)})
+	from retail_management import discounts
+
+	shift, mode, invoice, _, snapshot = _checkout(profile, payment, basket, check_stock=True)
+	scope = sale_scope(profile, key)
+	basket_hash = cashier._hash([payment, basket])
+	snapshot, _ = discounts.apply(profile, scope, shift, basket_hash, invoice, snapshot)
+	doc = frappe.get_doc({"doctype": QUOTE, "scope_key": scope,
+		"shift": shift.name, "basket_hash": basket_hash, "snapshot": json.dumps(snapshot)})
 	doc.insert(ignore_permissions=True)
 	return {"quote": doc.name, **snapshot, "cash": mode["cash"], "shift": shift.name}
+
+
+def payable(snapshot):
+	# Names can be edited independently of the terms.
+	return [snapshot["currency"], snapshot["total"], snapshot.get("approval"), snapshot.get("before_discount"),
+		[(r["sku"], r["qty"], r["price"], r["amount"]) for r in snapshot["items"]]]
 
 
 def _check_quote(scope, shift, fields, basket_hash, current):
@@ -166,10 +182,6 @@ def _check_quote(scope, shift, fields, basket_hash, current):
 	if not row or row.basket_hash != basket_hash or get_datetime(row.creation) + TTL < now_datetime():
 		cashier._fail("quote_required", "Получите итог для этой корзины и подтвердите оплату.", 409)
 	previous = json.loads(row.snapshot)
-	# Descriptive names can be edited independently; quantities, rates, line amounts and totals cannot.
-	def payable(snapshot):
-		return [snapshot["currency"], snapshot["total"],
-			[(r["sku"], r["qty"], r["price"], r["amount"]) for r in snapshot["items"]]]
 
 	if payable(previous) != payable(current):
 		raise cashier.CashierError("price_changed", "Цена изменилась. Подтвердите новую сумму.", 409,
@@ -177,6 +189,8 @@ def _check_quote(scope, shift, fields, basket_hash, current):
 
 
 def complete_sale(profile, key, payment, basket, fields, post):
+	from retail_management import discounts
+
 	scope = sale_scope(profile, key)
 	basket_hash = cashier._hash([payment, basket])
 	fingerprint = cashier._hash([payment, basket, fields.get("quote"), fields.get("received")])
@@ -188,7 +202,9 @@ def complete_sale(profile, key, payment, basket, fields, post):
 		return json.loads(prior.result_json)
 	if "quote" not in fields:
 		cashier._fail("quote_required", "Получите итог для этой корзины и подтвердите оплату.", 409)
-	shift, mode, doc, lines, current = _checkout(profile, payment, basket, check_stock=True)
+	shift, mode, doc, lines, base = _checkout(profile, payment, basket, check_stock=True)
+	current, approval = discounts.apply(profile, scope, shift, basket_hash, doc, base)
+	approved_discount = doc.discount_amount
 	_check_quote(scope, shift, fields, basket_hash, current)
 	received = fields["received"]
 	if mode["cash"]:
@@ -200,15 +216,18 @@ def complete_sale(profile, key, payment, basket, fields, post):
 	doc = post(doc, payment)
 	if (
 		doc.company != profile.company or doc.pos_profile != profile.name or doc.owner != frappe.session.user
-		or not doc.update_stock or doc.is_return or doc.discount_amount
+		or not doc.update_stock or doc.is_return or doc.discount_amount != approved_discount
+		or doc.retail_discount_request != (approval.name if approval else None)
 		or doc.selling_price_list != profile.selling_price_list or doc.currency != profile.currency
 		or len(doc.payments) != 1 or doc.payments[0].mode_of_payment != payment
-		or flt(doc.payments[0].amount, 2) != current["total"] or _invoice_values(doc) != current
+		or flt(doc.payments[0].amount, 2) != current["total"]
+		or (discounts.summary(doc, base) if approval else _invoice_values(doc)) != current
 		or len(doc.items) != len(lines)
 		or any(
 			row.item_code != line["item_code"] or row.stock_qty != line["qty"]
 			or row.warehouse != profile.warehouse or row.cost_center != profile.cost_center
-			or row.rate != flt(line["rate"], row.precision("rate")) or row.discount_amount or row.discount_percentage
+			or row.rate != flt(line["rate"], row.precision("rate"))
+			or row.discount_amount or row.discount_percentage
 			for row, line in zip(doc.items, lines, strict=True)
 		)
 	):
@@ -220,6 +239,7 @@ def complete_sale(profile, key, payment, basket, fields, post):
 		"invoice": doc.name, "result_json": json.dumps(result)})
 	record.flags.name_set = True
 	record.insert(ignore_permissions=True)
+	discounts.use(approval, doc.name)
 	return result
 
 
@@ -234,17 +254,28 @@ def lock_closing_outlet(doc, method=None):
 
 
 def shift_summary(profile, shift):
+	from retail_management.returns import settlement_totals
+
 	invoices = get_session_invoices(shift.period_start_date, now_datetime(), profile.name, frappe.session.user)
 	opening = {row.mode_of_payment: row.opening_amount for row in frappe.get_all("POS Opening Entry Detail",
 		filters={"parent": shift.name, "parenttype": "POS Opening Entry"}, fields=["mode_of_payment", "opening_amount"])}
 	takings = {row.mode_of_payment: row.amount for row in get_payments(invoices)}
 	modes = {row["name"]: row["cash"] for row in cashier._payments(profile)}
-	amounts = [{"name": name, "cash": cash, "opening": _money(opening.get(name, 0)),
-		"sales": _money(takings.get(name, 0)), "expected": _money(opening.get(name, 0) + takings.get(name, 0))}
-		for name, cash in modes.items() if name in opening or name in takings]
+	adjustments = settlement_totals(shift.name)
+	amounts = []
+	for name, cash in modes.items():
+		if name not in opening and name not in takings and name not in adjustments:
+			continue
+		sales = takings.get(name, 0)
+		refunds = adjustments.get(name, {}).get("refunds", 0)
+		receipts = adjustments.get(name, {}).get("receipts", 0)
+		net = _money(sales + receipts - refunds)
+		amounts.append({"name": name, "cash": cash, "opening": _money(opening.get(name, 0)),
+			"sales": _money(sales), "refunds": _money(refunds), "exchange_receipts": _money(receipts),
+			"net": net, "expected": _money(opening.get(name, 0) + net)})
 	return {"shift": shift.name, "opened_at": shift.period_start_date,
 		"sales_count": sum(not row.is_return for row in invoices), "quantity": sum(row.total_qty for row in invoices),
-		"total": _money(sum(takings.values())), "currency": profile.currency, "payments": amounts}
+		"total": _money(sum(row["net"] for row in amounts)), "currency": profile.currency, "payments": amounts}
 
 
 def shift_history(profile, page):
@@ -259,7 +290,7 @@ def _own_sales(profile):
 	doc = frappe.qb.DocType("Sales Invoice")
 	query = (frappe.qb.from_(doc).select(doc.name.as_("sale"), doc.posting_date.as_("date"),
 		doc.posting_time.as_("time"), doc.rounded_total, doc.grand_total, doc.currency,
-		doc.total_qty.as_("quantity"))
+		doc.total_qty.as_("quantity"), doc.retail_discount_request)
 		.where((doc.company == profile.company) & (doc.owner == frappe.session.user)
 			& (doc.pos_profile == profile.name) & (doc.docstatus == 1) & (doc.is_pos == 1)
 			& (doc.is_created_using_pos == 1) & (doc.is_return == 0)))
@@ -271,10 +302,11 @@ def _details(profile, rows):
 		return rows
 	names = [row.sale for row in rows]
 	lines = defaultdict(list)
+	discounted = {row.sale for row in rows if row.pop("retail_discount_request", None)}
 	for item in frappe.get_all("Sales Invoice Item", filters={"parenttype": "Sales Invoice", "parent": ["in", names]},
-		fields=["parent", "item_code", "item_name", "qty", "rate", "amount"], order_by="idx"):
+		fields=["parent", "item_code", "item_name", "qty", "rate", "amount", "net_amount"], order_by="idx"):
 		lines[item.parent].append({"sku": item.item_code, "name": item.item_name, "qty": item.qty,
-			"price": item.rate, "amount": item.amount})
+			"price": item.rate, "amount": item.net_amount if item.parent in discounted else item.amount})
 	payments = defaultdict(list)
 	for row in frappe.get_all("Sales Invoice Payment", filters={"parenttype": "Sales Invoice", "parent": ["in", names]},
 		fields=["parent", "mode_of_payment"], order_by="idx"):

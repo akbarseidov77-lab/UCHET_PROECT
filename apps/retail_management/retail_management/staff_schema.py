@@ -10,6 +10,7 @@ def install():
 	from retail_management.catalog_schema import install as install_catalog
 	from retail_management.inventory_schema import install as install_inventory
 	from retail_management.purchase_schema import install as install_purchases
+	from retail_management.returns_schema import install as install_returns
 
 	if not frappe.db.exists("Custom Field", {"dt": "POS Profile", "fieldname": OUTLET_FIELD}):
 		create_custom_fields({"POS Profile": [{
@@ -21,6 +22,7 @@ def install():
 	install_purchases()
 	install_inventory()
 	install_barcodes()
+	install_returns()
 
 
 def after_install():

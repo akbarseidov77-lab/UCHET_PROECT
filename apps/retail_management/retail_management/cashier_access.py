@@ -19,6 +19,8 @@ METHODS = {
 	"retail_management.cashier.sale",
 	"retail_management.cashier.sales",
 	"retail_management.cashier.shift_totals",
+	"retail_management.discounts.request",
+	"retail_management.discounts.status",
 	"frappe.auth.get_logged_user",
 	"login",
 	"logout",
