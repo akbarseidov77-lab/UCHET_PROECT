@@ -1,0 +1,60 @@
+{% extends "templates/retail_portal.html" %}
+{% block page %}
+<link rel="stylesheet" href="/assets/retail_management/retail-returns.css">
+<script defer src="/assets/retail_management/retail-returns.js"></script>
+<nav class="return-nav" aria-label="Разделы">
+	<a href="/retail-owner">Управление магазином</a>
+	<a href="#return-sales">Продажи и возвраты</a>
+	<a href="#return-discounts">Скидки</a>
+	<a href="#return-finance">Финансовые итоги</a>
+</nav>
+<section id="return-sales">
+	<h2>История продаж</h2>
+	<form id="return-filters" class="return-filters">
+		<label>С даты<input name="from_date" type="date" required></label>
+		<label>По дату<input name="to_date" type="date" required></label>
+		<label>Торговая точка<select name="store"><option value="">Все точки</option></select></label>
+		<label>Продавец<select name="employee"><option value="">Все продавцы</option></select></label>
+		<label>Артикул или штрихкод<input name="item" maxlength="140"></label>
+		<label>Номер продажи<input name="number" maxlength="140"></label>
+		<label>Статус возврата<select name="status">
+			<option value="">Все статусы</option><option value="none">Без возврата</option>
+			<option value="partial">Частичный возврат</option><option value="full">Полный возврат</option>
+		</select></label>
+		<button>Найти продажи</button>
+	</form>
+	<div id="return-list" aria-live="polite"></div>
+	<div class="return-nav" id="return-pages"></div>
+</section>
+<section id="return-discounts">
+	<h2>Запросы на скидку</h2>
+	<div class="return-nav"><button type="button" id="return-refresh-discounts">Обновить запросы</button></div>
+	<div id="return-requests" aria-live="polite"></div>
+	<div class="return-nav" id="return-request-pages"></div>
+	<details>
+		<summary>Временная акционная цена</summary>
+		<form id="return-seasonal" class="return-filters">
+			<label>Организация<select name="company" required></select></label>
+			<label>Розничный прайс<select name="price_list" required></select></label>
+			<label>Артикул<input name="sku" required maxlength="140"></label>
+			<label>Акционная цена<input name="price" type="number" required min="0.01" step="0.01"></label>
+			<label>Начало акции<input name="start" type="date" required></label>
+			<label>Последний день<input name="end" type="date" required></label>
+			<label>Основание<input name="reason" required maxlength="500"></label>
+			<button>Сохранить акционную цену</button>
+		</form>
+	</details>
+</section>
+<section id="return-finance">
+	<h2>Финансовые итоги</h2>
+	<p>Период и торговая точка берутся из фильтров истории продаж.</p>
+	<button type="button" id="return-show-finance">Рассчитать итоги</button>
+	<div id="return-money" aria-live="polite"></div>
+</section>
+<dialog id="return-dialog" aria-labelledby="return-dialog-title">
+	<h2 id="return-dialog-title"></h2>
+	<p id="return-dialog-error" role="alert" hidden></p>
+	<div id="return-dialog-content"></div>
+	<div class="return-nav" id="return-dialog-actions"></div>
+</dialog>
+{% endblock %}

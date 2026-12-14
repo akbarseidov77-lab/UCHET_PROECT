@@ -308,6 +308,8 @@ def history(**fields):
 
 @_endpoint("GET")
 def shifts(**fields):
+	from retail_management.returns import settlement_totals
+
 	_fields(fields)
 	companies = _companies()
 	rows = frappe.get_all("POS Opening Entry", filters={"status": "Open", "docstatus": 1,
@@ -319,6 +321,10 @@ def shifts(**fields):
 		row.outlet = profile.get(OUTLET_FIELD) or row.pos_profile
 		row.currency = profile.currency
 		row.sales_count = sum(not invoice.is_return for invoice in invoices)
-		row.total = sum(invoice.grand_total for invoice in invoices)
-		row.payments = [{"mode": p.mode_of_payment, "amount": p.amount} for p in get_payments(invoices)]
+		takings = {p.mode_of_payment: p.amount for p in get_payments(invoices)}
+		adjustments = settlement_totals(row.name)
+		for mode, values in adjustments.items():
+			takings[mode] = takings.get(mode, 0) + values["receipts"] - values["refunds"]
+		row.payments = [{"mode": mode, "amount": amount} for mode, amount in takings.items()]
+		row.total = sum(takings.values())
 	return rows

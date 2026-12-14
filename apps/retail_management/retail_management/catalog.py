@@ -364,7 +364,9 @@ def prices(**fields):
 	for doc in docs:
 		rows = get_item_price(frappe._dict(price_list=price_list.name, uom=doc.stock_uom,
 			transaction_date=getdate()), doc.name, limit=None)
-		current = get_prices_fitting_packing_unit(rows, 1)
+		seasonal = set(frappe.get_all("Item Price", filters={"item_code": doc.name, "price_list": price_list.name,
+			"retail_seasonal_basis": ["!=", ""]}, pluck="name"))
+		current = get_prices_fitting_packing_unit([row for row in rows if row.name not in seasonal], 1)
 		price = _locked("Item Price", current[0].name) if current else frappe.get_doc({
 			"doctype": "Item Price", "item_code": doc.name, "price_list": price_list.name,
 			"uom": doc.stock_uom, "valid_from": getdate(),

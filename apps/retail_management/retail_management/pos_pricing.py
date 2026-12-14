@@ -18,9 +18,10 @@ def rates(profile, items, quantities, *, lock=False):
 	ip = frappe.qb.DocType("Item Price")
 	today = getdate()
 	query = (frappe.qb.from_(ip)
-		.select(ip.item_code, ip.price_list_rate, ip.uom, ip.packing_unit)
+		.select(ip.item_code, ip.price_list_rate, ip.uom, ip.packing_unit, ip.retail_seasonal_company, ip.retail_seasonal_basis)
 		.where((ip.price_list == profile.selling_price_list)
 			& ip.item_code.isin(sorted(items))
+			& ((IfNull(ip.retail_seasonal_basis, "") == "") | (ip.retail_seasonal_company == profile.company))
 			& (IfNull(ip.batch_no, "") == "")
 			& (IfNull(ip.valid_from, "2000-01-01") <= today)
 			& (IfNull(ip.valid_upto, "2500-12-31") >= today)))
@@ -32,7 +33,9 @@ def rates(profile, items, quantities, *, lock=False):
 			candidates[row.item_code].append(row)
 	result = {}
 	for sku, qty in quantities.items():
-		if matched := get_prices_fitting_packing_unit(candidates[sku], qty):
+		prices = candidates[sku]
+		seasonal = [row for row in prices if row.retail_seasonal_basis and row.retail_seasonal_company == profile.company]
+		if matched := get_prices_fitting_packing_unit(seasonal or prices, qty):
 			if flt(matched[0].price_list_rate) > 0:
 				result[sku] = matched[0].price_list_rate
 	return result

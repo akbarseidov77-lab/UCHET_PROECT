@@ -13,6 +13,8 @@ def _locations(doc):
 		warehouse = frappe.db.get_value("POS Profile", doc.pos_profile, "warehouse")
 		return {warehouse} if warehouse else set()
 	warehouses = {row.warehouse for row in rows if row.get("warehouse")}
+	if doc.get("retail_return_store"):
+		warehouses.add(frappe.db.get_value(STORE, doc.retail_return_store, "warehouse"))
 	if doc.get("pos_profile"):
 		warehouse = frappe.db.get_value("POS Profile", doc.pos_profile, "warehouse")
 		if warehouse:
@@ -74,9 +76,14 @@ def _validate_return(doc):
 	if not outlets:
 		return
 	by_id = {row.name: row for row in original}
+	quarantine = {}
+	if doc.flags.get("retail_adjustment") and doc.retail_return_store:
+		quarantine = {row.name: row.retail_quarantine_kind for row in frappe.get_all("Warehouse",
+			filters={"company": doc.company, "retail_quarantine_store": doc.retail_return_store, "disabled": 0},
+			fields=["name", "retail_quarantine_kind"])}
 	for row in doc.items:
 		source = by_id.get(row.sales_invoice_item)
-		if not source or (row.item_code, row.warehouse, row.cost_center) != (
-			source.item_code, source.warehouse, source.cost_center
-		):
+		expected = {"review": "review", "damaged": "issue", "defect": "issue"}.get(row.retail_return_condition)
+		if (not source or (row.item_code, row.cost_center) != (source.item_code, source.cost_center)
+			or (row.warehouse != source.warehouse and (not expected or quarantine.get(row.warehouse) != expected))):
 			frappe.throw("Возврат должен сохранить склад и центр затрат строки исходной продажи.")

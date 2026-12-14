@@ -217,7 +217,7 @@ def run(output=None):
 		assert sale["total"] == 15000
 		preview = _get(right, "closing_preview")
 		assert preview["payments"] == [{"name": MODES[0], "expected": 17000, "opening": 2000,
-			"sales": 15000, "cash": True}], preview
+			"sales": 15000, "refunds": 0, "exchange_receipts": 0, "net": 15000, "cash": True}], preview
 		close = {"shift": special["shift"], "counted": {MODES[0]: 16800}}
 		assert _raw(right, "close_shift", close) == _raw(right, "close_shift", close)
 		frappe.db.rollback()
