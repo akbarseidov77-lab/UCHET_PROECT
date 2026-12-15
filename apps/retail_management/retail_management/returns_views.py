@@ -181,38 +181,26 @@ def sale(**fields):
 @cashier._endpoint("GET")
 def financial(**fields):
 	cashier._fields(fields, ("from_date", "to_date", "store"))
+	from retail_management.finance import SALES_KEYS, sale_rows, totals
+
 	companies = staff._companies()
 	start, end = _period(fields["from_date"], fields["to_date"])
-	doc, outlet, query = _query(companies, fields["store"], start, end)
-	native_sources = frappe.qb.DocType("Sales Invoice").as_("source")
-	sources = frappe.qb.from_(native_sources).select(native_sources.name).where(_sale_predicate(native_sources))
-	rows = (query.select(doc.name, doc.company, doc.currency, doc.is_return, doc.rounded_total,
-		doc.grand_total, doc.retail_discount_request, outlet.name.as_("store"))
-		.where(_sale_predicate(doc) | ((doc.is_return == 1) & doc.return_against.isin(sources))).run(as_dict=True))
-	costs = returns.ledger_amounts([row.name for row in rows])
-	approvals = _discount_rows({row.retail_discount_request for row in rows if row.retail_discount_request})
-	groups = defaultdict(lambda: defaultdict(float))
-	for row in rows:
-		values = groups[row.company, row.currency, row.store]
-		amount, cost = returns._total(row), costs.get(row.name, 0)
-		if row.is_return:
-			values["returns"] -= amount
-			values["restored"] += cost
-		else:
-			approval = approvals.get(row.retail_discount_request)
-			before = json.loads(approval.snapshot)["total"] if approval else amount
-			values["gross"] += before
-			values["discounts"] += before - amount
-			values["sales"] += amount
-			values["cost"] -= cost
+	outlets = {(row.company, row.cost_center): row.name for row in frappe.get_all(STORE,
+		filters={"company": ["in", companies]}, fields=["company", "cost_center", "name"])}
+	currencies = dict(frappe.get_all("Company", filters={"name": ["in", companies]},
+		fields=["name", "default_currency"], as_list=True))
+	groups = defaultdict(lambda: defaultdict(int))
+	for row in sale_rows(companies, start, end):
+		store = outlets.get((row.company, row.cost_center), "__unassigned__")
+		if not fields["store"] or store == fields["store"]:
+			for key, value in row["values"].items():
+				groups[row.company, store][key] += value
+	keys = (*SALES_KEYS, "net_revenue", "net_cost", "margin")
 	result = []
-	for (company, currency, store), v in sorted(groups.items()):
-		v["net_revenue"] = v["sales"] - v["returns"]
-		v["net_cost"] = v["cost"] - v["restored"]
-		v["margin"] = v["net_revenue"] - v["net_cost"]
-		result.append({"company": company, "currency": currency, "store": store,
-			**{key: pos._money(v[key]) for key in ("gross", "discounts", "sales", "returns", "net_revenue",
-				"cost", "restored", "net_cost", "margin")}})
+	for (company, store), values in sorted(groups.items()):
+		metrics = totals(values)
+		result.append({"company": company, "currency": currencies[company], "store": store,
+			**{key: metrics[key] for key in keys}})
 	return result
 
 

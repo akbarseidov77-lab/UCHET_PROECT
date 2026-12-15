@@ -1,0 +1,51 @@
+{
+ "doctype": "DocType",
+ "name": "Retail Expense Category",
+ "module": "Retail Management",
+ "autoname": "hash",
+ "engine": "InnoDB",
+ "track_changes": 1,
+ "field_order": [
+  "company",
+  "title",
+  "account",
+  "kind",
+  "archived"
+ ],
+ "fields": [
+  {
+   "fieldname": "company",
+   "fieldtype": "Link",
+   "label": "Организация",
+   "options": "Company",
+   "reqd": 1
+  },
+  {
+   "fieldname": "title",
+   "fieldtype": "Data",
+   "label": "Категория",
+   "reqd": 1
+  },
+  {
+   "fieldname": "account",
+   "fieldtype": "Link",
+   "label": "Счёт",
+   "options": "Account",
+   "reqd": 1
+  },
+  {
+   "fieldname": "kind",
+   "fieldtype": "Select",
+   "label": "Классификация",
+   "options": "Operating\nTax\nCapitalizable\nFixed Asset",
+   "reqd": 1
+  },
+  {
+   "fieldname": "archived",
+   "fieldtype": "Check",
+   "label": "В архиве",
+   "default": "0"
+  }
+ ],
+ "permissions": []
+}

@@ -14,6 +14,7 @@ role_home_page = {
 	"Retail Purchase Manager": "/retail-purchases",
 	"Retail Inventory Manager": "/retail-inventory",
 	"Retail Label Manager": "/retail-labels",
+	"Retail Finance Manager": "/retail-finance",
 }
 
 doc_events = {
