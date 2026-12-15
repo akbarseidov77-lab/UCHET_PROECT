@@ -110,16 +110,21 @@ def ratio(numerator, denominator):
 def ledger(company_name, end, start=None):
 	gl = frappe.qb.DocType("GL Entry")
 	account = frappe.qb.DocType("Account")
+	dimensions = ("voucher_type", "voucher_no", "posting_date", "account", "cost_center",
+		"is_opening", "against", "party_type", "account_type", "root_type")
 	query = (frappe.qb.from_(gl).join(account).on(account.name == gl.account)
-		.select(gl.voucher_type, gl.voucher_no, gl.posting_date, gl.account, gl.cost_center,
-			gl.is_opening, gl.against, gl.party_type, account.account_type, account.root_type,
-			Sum(gl.debit - gl.credit).as_("amount"))
-		.where((gl.company == company_name) & (gl.is_cancelled == 0) & (gl.posting_date <= end))
-		.groupby(gl.voucher_type, gl.voucher_no, gl.posting_date, gl.account, gl.cost_center, gl.is_opening,
-			gl.against, gl.party_type, account.account_type, account.root_type))
+		.select(*(gl[field] for field in dimensions[:-2]), account.account_type, account.root_type,
+			(gl.debit - gl.credit).as_("amount"))
+		.where((gl.company == company_name) & (gl.is_cancelled == 0) & (gl.posting_date <= end)))
 	if start:
 		query = query.where(gl.posting_date >= start)
-	return query.run(as_dict=True)
+	# A wide SQL GROUP BY on the voucher and against-account strings spills
+	# to a temporary table on MariaDB. Group the same selected dimensions
+	# in one linear pass without asking the database to sort these rows.
+	groups = defaultdict(Decimal)
+	for *key, amount in query.run():
+		groups[tuple(key)] += number(amount)
+	return [frappe._dict(zip(dimensions, key), amount=amount) for key, amount in groups.items()]
 
 
 def _docs(doctype, names, fields, company_name):
@@ -165,8 +170,12 @@ def debt(company_name, store, outlet, end):
 	return rows
 
 
-def calculate(company_name, start, end, store=None):
-	"""Internal projection. Public callers authorize the company before entering here."""
+def calculate(company_name, start, end, store=None, *, totals_only=False):
+	"""Internal projection. Public callers authorize the company before entering here.
+
+	Period comparisons can skip money balances and document projections while preserving
+	the same profit calculation.
+	"""
 	stores = frappe.get_all(STORE, filters={"company": company_name},
 		fields=["name", "store_name", "cost_center", "warehouse", "active"], order_by="store_name")
 	if store:
@@ -194,7 +203,7 @@ def calculate(company_name, start, end, store=None):
 			details.append({"doctype": "Sales Invoice", "name": row.name, "date": row.posting_date,
 				"store": group, **row["values"]})
 
-	entries = ledger(company_name, end)
+	entries = ledger(company_name, end, start if totals_only else None)
 	vouchers = defaultdict(set)
 	for row in entries:
 		if start <= row.posting_date or row.account_type in ("Cash", "Bank"):
@@ -203,9 +212,9 @@ def calculate(company_name, start, end, store=None):
 		["retail_expense_kind", "retail_finance_common", "retail_expense_category", "return_against"], company_name)
 	original_expenses = _docs("Purchase Invoice", {row.return_against for row in expenses.values() if row.return_against},
 		["retail_expense_kind", "retail_finance_common", "retail_expense_category"], company_name)
-	payments = _docs("Payment Entry", vouchers["Payment Entry"],
+	payments = _docs("Payment Entry", set() if totals_only else vouchers["Payment Entry"],
 		["payment_type", "party_type", "mode_of_payment", "cost_center"], company_name)
-	journals = _docs("Journal Entry", vouchers["Journal Entry"], ["retail_finance_operation"], company_name)
+	journals = _docs("Journal Entry", set() if totals_only else vouchers["Journal Entry"], ["retail_finance_operation"], company_name)
 	receipts = frappe.qb.DocType("Purchase Receipt")
 	receipt_item = frappe.qb.DocType("Purchase Receipt Item")
 	receipt_rows = (frappe.qb.from_(receipt_item).join(receipts).on(receipt_item.parent == receipts.name)
@@ -213,7 +222,7 @@ def calculate(company_name, start, end, store=None):
 		.where((receipts.docstatus == 1) & (receipts.company == company_name) & receipts.posting_date[start:end])
 		.groupby(receipt_item.cost_center)).run()
 	sale_modes = {}
-	if vouchers["Sales Invoice"]:
+	if vouchers["Sales Invoice"] and not totals_only:
 		for payment in frappe.get_all("Sales Invoice Payment",
 			filters={"parent": ["in", list(vouchers["Sales Invoice"])], "parenttype": "Sales Invoice"},
 			fields=["parent", "account", "mode_of_payment"]):
@@ -264,7 +273,7 @@ def calculate(company_name, start, end, store=None):
 			source_groups = {COMMON if doc.retail_finance_common else outlet(doc.cost_center) for doc in sources}
 			if len(source_groups) == 1 and all(doc.retail_expense_kind for doc in sources):
 				group = next(iter(source_groups))
-		if row.account_type in ("Cash", "Bank") and selected(group):
+		if not totals_only and row.account_type in ("Cash", "Bank") and selected(group):
 			category = "opening" if row.posting_date < start or row.is_opening == "Yes" else "inflow" if value >= 0 else "outflow"
 			cash_accounts[row.account][category] += abs(value) if category == "outflow" else value
 			if category != "opening" and value:
@@ -303,6 +312,9 @@ def calculate(company_name, start, end, store=None):
 	for group, values in groups.items():
 		if selected(group):
 			_add(total, values)
+
+	if totals_only:
+		return {"totals": totals(total)}
 
 	balances = []
 	for account, values in sorted(cash_accounts.items()):

@@ -1,6 +1,9 @@
 {% extends "templates/retail_portal.html" %}
 {% block page %}
-<nav class="section-grid" aria-label="Разделы магазина">
+<link rel="stylesheet" href="/assets/retail_management/retail-dashboard.css">
+<div class="owner-dashboard">
+<details id="dashboard-menu" class="owner-menu" open><summary>Разделы магазина</summary>
+<nav class="owner-nav" aria-label="Разделы магазина">
 	<section><h2>Розница</h2><ul><li><a href="/retail-returns">Продажи и возвраты</a></li><li><a href="/retail-finance">Финансы</a></li><li><a href="/retail-returns#return-discounts">Скидки</a></li></ul></section>
 	<section><h2>Закупки</h2><ul><li><a href="/retail-purchases">Закупки и поступления</a></li><li><a href="/retail-suppliers">Поставщики</a></li></ul></section>
 	<section><h2>Склад</h2><ul><li><a href="/retail-inventory">Склад и остатки</a></li></ul></section>
@@ -18,4 +21,99 @@
 	</section>
 	{% endfor %}
 </nav>
+</details>
+<div class="owner-content">
+	<section class="owner-intro">
+		<h2>Обзор бизнеса</h2>
+		<p>Прибыль рассчитана по внесённым расходам.</p>
+		<form id="dashboard-filters">
+			<label>Организация <select name="company" required></select></label>
+			<label>Торговая точка <select name="store"></select></label>
+			<label>Период <select name="preset">
+				<option value="month">Текущий месяц</option><option value="today">Сегодня</option>
+				<option value="yesterday">Вчера</option><option value="seven">Последние 7 дней</option>
+				<option value="week">Текущая неделя</option><option value="previous">Предыдущий месяц</option>
+				<option value="quarter">Текущий квартал</option><option value="year">Текущий год</option>
+				<option value="custom">Произвольный диапазон</option>
+			</select></label>
+			<label>С <input type="date" name="from_date" required></label>
+			<label>По <input type="date" name="to_date" required></label>
+			<button type="submit">Обновить</button>
+		</form>
+		<p id="dashboard-status" role="status" aria-live="polite"></p>
+	</section>
+	<nav class="owner-tabs" aria-label="Отчёты">
+		<button type="button" data-panel="overview" aria-pressed="true">Обзор</button>
+		<button type="button" data-panel="products" aria-pressed="false">Товары</button>
+		<button type="button" data-panel="inventory" aria-pressed="false">Запасы</button>
+		<button type="button" data-panel="money" aria-pressed="false">Деньги и закупки</button>
+		<button type="button" data-panel="employees" aria-pressed="false" hidden>Сотрудники</button>
+	</nav>
+	<section id="dashboard-overview">
+		<div id="dashboard-kpis" class="owner-kpis"></div>
+		<section class="owner-panel">
+			<div class="owner-heading"><h3>Динамика бизнеса</h3><a id="dashboard-export-finance">Скачать CSV</a></div>
+			<div class="owner-chart-controls">
+				<label>Показатель <select id="dashboard-metric">
+					<option value="net_revenue">Чистая выручка</option><option value="margin">Валовая прибыль</option>
+					<option value="management_profit">Управленческая прибыль</option><option value="expenses">Расходы</option>
+					<option value="sales_count">Число продаж</option><option value="average_check">Средний чек</option>
+				</select></label>
+				<label>Интервал <select id="dashboard-grain"><option value="day">День</option><option value="week">Неделя</option>
+					<option value="month">Месяц</option></select></label>
+			</div>
+			<p id="dashboard-comparison"></p>
+			<canvas id="dashboard-chart" role="img" aria-label="График динамики"></canvas>
+			<details><summary>Данные графика</summary><div id="dashboard-trend"></div></details>
+		</section>
+		<div class="owner-columns">
+			<section class="owner-panel"><h3>Уведомления</h3><div id="dashboard-alerts"></div></section>
+			<section class="owner-panel"><h3>Быстрые действия</h3>
+				<ul class="owner-actions">
+					<li><a href="/retail-catalog">Добавить товар</a></li><li><a href="/retail-purchases">Оформить закупку</a></li>
+					<li><a href="/retail-inventory">Начать инвентаризацию</a></li><li><a href="/retail-labels">Напечатать этикетки</a></li>
+					<li><a href="/retail-finance#finance-expenses">Добавить расход</a></li><li><a href="/retail-returns">Посмотреть продажи</a></li>
+					<li><a href="/retail-staff">Посмотреть сотрудников</a></li>
+				</ul>
+			</section>
+		</div>
+		<section class="owner-panel"><div class="owner-heading"><h3>Сравнение магазинов</h3><a id="dashboard-export-stores">Скачать CSV</a></div>
+			<div id="dashboard-stores"></div></section>
+		<section class="owner-panel"><h3>Последние операции</h3><div id="dashboard-activity"></div></section>
+	</section>
+	<section id="dashboard-products" class="owner-panel" hidden>
+		<div class="owner-heading"><h3>Товары и рейтинги</h3><a id="dashboard-export-products">Скачать CSV</a></div>
+		<form id="dashboard-product-filters">
+			<label>Категория <input name="category" placeholder="Например, Платья"></label>
+			<label>Модель <input name="model"></label><label>Артикул <input name="sku"></label>
+			<label>Размер <input name="size"></label><label>Цвет <input name="color"></label>
+			<label>Поиск <input name="query" placeholder="Название или штрихкод"></label>
+			<label>Группировка <select name="group"><option value="name">Артикул</option><option value="item_group">Категория</option>
+				<option value="variant_of">Модель</option><option value="size">Размер</option><option value="color">Цвет</option></select></label>
+			<label>Рейтинг <select name="sort"><option value="sold_qty">Количество продаж</option><option value="net_revenue">Выручка</option>
+				<option value="margin">Валовая прибыль</option><option value="returned_qty">Возвраты</option>
+				<option value="net_cost">Себестоимость</option><option value="label">Название</option></select></label>
+			<label>Порядок <select name="direction"><option value="desc">По убыванию</option><option value="asc">По возрастанию</option></select></label>
+			<button type="submit">Применить</button>
+		</form>
+		<p id="dashboard-reconciliation"></p><div id="dashboard-product-rows"></div><div id="dashboard-product-pages"></div>
+	</section>
+	<section id="dashboard-inventory" class="owner-panel" hidden>
+		<div class="owner-heading"><h3>Текущие запасы</h3><a id="dashboard-export-inventory">Скачать CSV</a></div>
+		<div id="dashboard-stock-summary"></div><h3>Возраст запасов</h3><div id="dashboard-age-rows"></div>
+		<div id="dashboard-age-pages"></div><a href="/retail-inventory">Открыть складской отчёт</a>
+	</section>
+	<section id="dashboard-money" class="owner-panel" hidden><div id="dashboard-money-rows"></div></section>
+	<section id="dashboard-employees" class="owner-panel" hidden>
+		<div class="owner-heading"><h3>Статистика продавцов</h3><a id="dashboard-export-employees">Скачать CSV</a></div>
+		<p>Связанные возвраты относятся к исходным продажам. Причины возвратов проверяются отдельно.</p>
+		<div id="dashboard-employee-rows"></div><div id="dashboard-employee-pages"></div>
+	</section>
+</div>
+</div>
+<dialog id="dashboard-dialog">
+	<div class="owner-heading"><h2 id="dashboard-dialog-title">Документы</h2><button id="dashboard-close" type="button">Закрыть</button></div>
+	<div id="dashboard-dialog-content"></div>
+</dialog>
+<script defer src="/assets/retail_management/retail-dashboard.js"></script>
 {% endblock %}
