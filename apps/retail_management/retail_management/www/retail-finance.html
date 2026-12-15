@@ -1,0 +1,65 @@
+{% extends "templates/retail_portal.html" %}
+{% block page %}
+<nav class="catalog-actions" aria-label="Финансы">
+	<a href="/retail-owner">Кабинет владельца</a>
+	<a href="#finance-income">Доходы и расходы</a>
+	<a href="#finance-profit">Прибыль и убытки</a>
+	<a href="#finance-cash">Движение денег</a>
+	<a href="#finance-expenses">Расходы магазина</a>
+	<a href="#finance-debt">Задолженность</a>
+	<a href="#finance-journals">Вложения и изъятия</a>
+	<a href="#finance-landed">Дополнительные расходы по закупкам</a>
+</nav>
+<form id="finance-filters" class="staff-fields">
+	<label>Организация <select name="company" required></select></label>
+	<label>Торговая точка <select name="store"></select></label>
+	<label>Период <select name="period">
+		<option value="month">Текущий месяц</option><option value="today">Сегодня</option>
+		<option value="yesterday">Вчера</option><option value="week">Текущая неделя</option>
+		<option value="previous">Предыдущий месяц</option><option value="year">Текущий год</option>
+		<option value="custom">Произвольный период</option>
+	</select></label>
+	<label>С <input name="from_date" type="date" required></label>
+	<label>По <input name="to_date" type="date" required></label>
+	<button type="submit">Посмотреть прибыль</button>
+	<a id="finance-export" hidden>Скачать отчёт CSV</a>
+</form>
+<p id="finance-status" role="status" aria-live="polite"></p>
+<section id="finance-income"><h2>Доходы и расходы</h2><div id="finance-income-rows"></div></section>
+<section id="finance-profit"><h2>Прибыль и убытки</h2>
+	<p>Управленческий результат зависит от полноты зарегистрированных расходов.</p>
+	<div id="finance-profit-rows"></div><h3>Сравнение магазинов</h3><div id="finance-store-rows"></div>
+	<h3>Закупки и запасы</h3><div id="finance-stock-rows"></div>
+</section>
+<section id="finance-cash"><h2>Движение денег</h2><div id="finance-cash-rows"></div></section>
+<section id="finance-expenses"><h2>Расходы магазина</h2>
+	<div class="catalog-actions">
+		<button type="button" id="finance-add">Добавить расход</button>
+		<button type="button" id="finance-new-category">Добавить категорию</button>
+		<button type="button" id="finance-seed">Настроить начальные категории</button>
+	</div>
+	<div id="finance-category-rows"></div><div id="finance-expense-rows"></div>
+</section>
+<section id="finance-debt"><h2>Задолженность</h2><p>Текущий остаток по документам, проведённым до конца выбранного периода.</p><div id="finance-debt-rows"></div></section>
+<section id="finance-journals"><h2>Вложения и изъятия</h2>
+	<div class="catalog-actions">
+		<button type="button" data-finance-journal="contribution">Внести средства</button>
+		<button type="button" data-finance-journal="withdrawal">Изъять средства</button>
+		<button type="button" data-finance-journal="transfer">Перевести между счетами</button>
+		<button type="button" data-finance-journal="acquiring">Зарегистрировать эквайринг</button>
+	</div>
+</section>
+<section id="finance-landed"><h2>Дополнительные расходы по закупкам</h2>
+	<button type="button" id="finance-allocate">Распределить закупочные расходы</button>
+</section>
+<dialog id="finance-dialog">
+	<h2 id="finance-dialog-title"></h2>
+	<form id="finance-dialog-form">
+		<div id="finance-fields" class="staff-fields"></div>
+		<div id="finance-preview"></div>
+		<p id="finance-error" role="alert"></p>
+		<div class="catalog-actions" id="finance-buttons"></div>
+	</form>
+</dialog>
+<script defer src="/assets/retail_management/retail-finance.js"></script>
+{% endblock %}
