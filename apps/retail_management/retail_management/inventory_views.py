@@ -359,6 +359,7 @@ def _bands(cells, slots):
 			and flt(sum(slot[2] for slot in queue) - row.stock_value, 2) == 0)
 		bands = {band: {"qty": 0, "value": 0} for band in BANDS}
 		unknown_system = []
+		known_days = []
 		if valid:
 			for slot in queue:
 				qty, arrived, value = get_slot_qty(slot), slot[1], slot[2]
@@ -367,6 +368,7 @@ def _bands(cells, slots):
 					band = "unknown"
 					unknown_system.append(days)
 				else:
+					known_days.append(days)
 					band = next((BANDS[index] for index, end in enumerate((30, 60, 90, 180))
 						if days <= end), "181+")
 				bands[band]["qty"] += qty
@@ -376,6 +378,7 @@ def _bands(cells, slots):
 		for cell in bands.values():
 			cell["value"] = flt(cell["value"], 2)
 		row.bands = bands
+		row.oldest_days = max(known_days) if known_days else None
 		row.reconciled = bool(valid)
 		row.system_days = [min(unknown_system), max(unknown_system)] if unknown_system else None
 	return cells
