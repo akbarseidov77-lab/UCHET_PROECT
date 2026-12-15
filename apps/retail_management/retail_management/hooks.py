@@ -15,6 +15,7 @@ role_home_page = {
 	"Retail Inventory Manager": "/retail-inventory",
 	"Retail Label Manager": "/retail-labels",
 	"Retail Finance Manager": "/retail-finance",
+	"Retail Excel Manager": "/retail-excel",
 }
 
 doc_events = {
@@ -78,3 +79,6 @@ for adjustment_doctype in ("Sales Invoice", "Payment Entry", "Stock Entry", "Jou
 	events["before_cancel"] = [method for method in (
 		cancel, "retail_management.returns_schema.protect_links",
 	) if method]
+
+
+doc_events["Stock Entry"]["before_cancel"].append("retail_management.excel_posting.guard_opening_cancel")

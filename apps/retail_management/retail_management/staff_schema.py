@@ -9,6 +9,7 @@ def install():
 	from retail_management.barcode_schema import install as install_barcodes
 	from retail_management.catalog_schema import install as install_catalog
 	from retail_management.finance_schema import install as install_finance
+	from retail_management.excel_schema import install as install_excel
 	from retail_management.inventory_schema import install as install_inventory
 	from retail_management.purchase_schema import install as install_purchases
 	from retail_management.returns_schema import install as install_returns
@@ -25,6 +26,7 @@ def install():
 	install_barcodes()
 	install_returns()
 	install_finance()
+	install_excel()
 
 
 def after_install():

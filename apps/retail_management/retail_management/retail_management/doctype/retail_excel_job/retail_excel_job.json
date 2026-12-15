@@ -1,0 +1,81 @@
+{
+ "doctype": "DocType",
+ "name": "Retail Excel Job",
+ "module": "Retail Management",
+ "engine": "InnoDB",
+ "autoname": "hash",
+ "field_order": [
+  "company",
+  "status",
+  "filename",
+  "file_hash",
+  "source_file",
+  "config",
+  "semantic_hash",
+  "preview_hash",
+  "preview",
+  "result",
+  "report_file"
+ ],
+ "permissions": [],
+ "fields": [
+  {
+   "fieldname": "company",
+   "label": "Company",
+   "fieldtype": "Link",
+   "options": "Company"
+  },
+  {
+   "fieldname": "status",
+   "label": "Status",
+   "fieldtype": "Data"
+  },
+  {
+   "fieldname": "filename",
+   "label": "Filename",
+   "fieldtype": "Data"
+  },
+  {
+   "fieldname": "file_hash",
+   "label": "File Hash",
+   "fieldtype": "Data"
+  },
+  {
+   "fieldname": "source_file",
+   "label": "Source File",
+   "fieldtype": "Link",
+   "options": "File"
+  },
+  {
+   "fieldname": "config",
+   "label": "Config",
+   "fieldtype": "Long Text"
+  },
+  {
+   "fieldname": "semantic_hash",
+   "label": "Semantic Hash",
+   "fieldtype": "Data"
+  },
+  {
+   "fieldname": "preview_hash",
+   "label": "Preview Hash",
+   "fieldtype": "Data"
+  },
+  {
+   "fieldname": "preview",
+   "label": "Preview",
+   "fieldtype": "Long Text"
+  },
+  {
+   "fieldname": "result",
+   "label": "Result",
+   "fieldtype": "Long Text"
+  },
+  {
+   "fieldname": "report_file",
+   "label": "Report File",
+   "fieldtype": "Link",
+   "options": "File"
+  }
+ ]
+}
