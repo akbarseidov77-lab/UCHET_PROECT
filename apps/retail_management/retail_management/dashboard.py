@@ -506,6 +506,11 @@ def ageing(**fields):
 	page = inventory_views._page(fields["page"])
 	if not points:
 		return {"rows": [], "next": False}
+	rows, summary = age_rows(company, points, fields)
+	return {**_page(rows, page), "summary": summary, "as_of": stamp()}
+
+
+def age_rows(company, points, fields):
 	item = frappe.qb.DocType("Item")
 	query = inventory_views._stock({**fields, "availability": "in"}, points).select(item.has_batch_no)
 	rows = query.run(as_dict=True)
@@ -523,7 +528,8 @@ def ageing(**fields):
 		"value": finance.money(sum(finance.number(row.bands[band]["value"]) for row in rows))}
 		for band in inventory_views.BANDS}
 	rows.sort(key=lambda row: (-(row.oldest_days if row.oldest_days is not None else -1), row.name, row.store))
-	return {**_page(rows, page), "summary": summary, "as_of": stamp()}
+	return rows, summary
+
 
 
 def _employee_rows(company, start, end, store, points):
@@ -569,7 +575,15 @@ def safe_text(value):
 @_endpoint("GET", sensitive=True)
 def export(**fields):
 	_fields(fields, (*FILTERS, *PRODUCT_FILTERS, "report", "group", "sort", "direction"))
-	company, start, end, store, points = scope(fields)
+	rows, keys = export_rows(*scope(fields), fields)
+	output = io.StringIO()
+	writer = csv.writer(output, delimiter=";")
+	writer.writerow([METRICS.get(key, {"cost": "Себестоимость", "restored": "Восстановлено"}.get(key, key)) for key in keys])
+	writer.writerows([safe_text(row.get(key)) for key in keys] for row in rows)
+	frappe.local.response.update(type="download", filename=f"{fields['report']}.csv", filecontent="\ufeff" + output.getvalue())
+
+
+def export_rows(company, start, end, store, points, fields):
 	report = fields["report"]
 	if report in ("products", "inventory"):
 		rows, _, _ = _product_payload(company, start, end, store, points, fields)
@@ -591,11 +605,8 @@ def export(**fields):
 			"stock_losses", "management_profit", "after_tax", "sales_count", "average_check", "margin_percent"]
 	else:
 		_fail("invalid_report", "Этот отчёт нельзя выгрузить.")
-	output = io.StringIO()
-	writer = csv.writer(output, delimiter=";")
-	writer.writerow([METRICS.get(key, {"cost": "Себестоимость", "restored": "Восстановлено"}.get(key, key)) for key in keys])
-	writer.writerows([safe_text(row.get(key)) for key in keys] for row in rows)
-	frappe.local.response.update(type="download", filename=f"{report}.csv", filecontent="\ufeff" + output.getvalue())
+	return rows, keys
+
 
 
 @_endpoint("GET", sensitive=True)

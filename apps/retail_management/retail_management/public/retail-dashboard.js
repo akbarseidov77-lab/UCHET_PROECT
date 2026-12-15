@@ -88,7 +88,20 @@
 	function product() { return Object.fromEntries(new FormData(productForm)); }
 	function exportLink(id, report, overrides = {}) {
 		const link = get("export-" + id);
-		link.href = url("dashboard.export", { ...appliedFilters, ...product(), ...overrides, report });
+		const fields = { ...appliedFilters, ...product(), ...overrides, report };
+		link.href = url("dashboard.export", fields);
+		if (document.querySelector('.owner-dashboard[data-excel="1"]') && report !== "employees") {
+			if (report === "finance" || report === "stores") {
+				for (const key of ["category", "model", "sku", "size", "color", "query"]) fields[key] = "";
+			}
+			let excel = get("xlsx-" + id);
+			if (!excel) {
+				excel = element("a", "Скачать XLSX");
+				excel.id = "dashboard-xlsx-" + id;
+				link.after(excel);
+			}
+			excel.href = url("excel_export.export", fields);
+		}
 	}
 	function setPeriod() {
 		const preset = filters.elements.preset.value;

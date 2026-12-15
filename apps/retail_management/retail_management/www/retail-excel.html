@@ -1,0 +1,87 @@
+{% extends "templates/retail_portal.html" %}
+{% block page %}
+<link rel="stylesheet" href="/assets/retail_management/retail-excel.css">
+<section class="excel-context">
+	<nav aria-label="Разделы"><a href="/retail-owner">Обзор бизнеса</a> · <a href="/retail-inventory">Склад и инвентаризация</a></nav>
+	<label>Организация <select id="excel-company"></select></label>
+	<p id="excel-status" role="status" aria-live="polite"></p>
+</section>
+<div class="excel-layout">
+	<section class="excel-panel">
+		<h2>Перенос данных</h2>
+		<div class="catalog-actions">
+			<a id="excel-template">Скачать шаблон Excel</a>
+			<a id="excel-example">Скачать заполненный пример</a>
+			<a href="/retail-labels">Сгенерировать внутренние штрихкоды</a>
+		</div>
+		<form id="excel-upload">
+			<label>Таблица XLSX или CSV <input name="workbook" type="file" accept=".xlsx,.csv" required></label>
+			<button type="submit">Загрузить файл</button>
+		</form>
+		<form id="excel-settings" hidden>
+			<h3>Сопоставить столбцы</h3>
+			<p id="excel-file-summary"></p>
+			<div class="staff-fields">
+				<label>Режим <select name="mode"><option value="catalog">Только каталог</option>
+					<option value="opening">Начальные остатки</option><option value="update">Обновление справочника</option></select></label>
+				<label>Точка по умолчанию <select name="store"></select></label>
+				<label>Розничный прайс-лист <select name="price_list"></select></label>
+				<label>Дата начального среза <input type="date" name="date"></label>
+			</div>
+			<div id="excel-mappings"></div>
+			<details class="excel-decisions"><summary>Подтверждения владельца</summary>
+				<label><input type="checkbox" name="allow_prices"> Подтверждаю изменения действующих цен</label>
+				<label><input type="checkbox" name="allow_order"> При неизвестной очереди принимаю порядок строк</label>
+				<label><input type="checkbox" name="allow_numeric"> Числовые идентификаторы сверены с источником</label>
+			</details>
+			<button type="submit">Проверить данные</button>
+		</form>
+		<section id="excel-review" hidden>
+			<h3>Предварительный просмотр</h3>
+			<div id="excel-preview"></div>
+			<div class="catalog-actions">
+				<a id="excel-review-file">Скачать отчёт об ошибках и предпросмотр</a>
+				<button type="button" id="excel-confirm" disabled>Подтвердить импорт</button>
+			</div>
+		</section>
+		<section id="excel-result" hidden>
+			<h3>Сверка после импорта</h3>
+			<div id="excel-reconciliation"></div>
+		</section>
+	</section>
+	<aside class="excel-aside">
+		<section class="excel-panel">
+			<h2>Экспортировать данные</h2>
+			<form id="excel-export" class="staff-fields">
+				<label>Отчёт <select name="report">
+					<option value="catalog">Каталог</option><option value="inventory">Текущие остатки</option>
+					<option value="purchases">Закупки</option><option value="suppliers">Поставщики</option>
+					<option value="sales">Продажи</option><option value="returns">Возвраты</option>
+					<option value="expenses">Расходы</option><option value="finance">Финансовые итоги</option>
+					<option value="stores">Сравнение магазинов</option><option value="products">Товарная аналитика</option>
+					<option value="ageing">Возраст запасов</option><option value="movements">Складские движения</option>
+				</select></label>
+				<label>Точка <select name="store"></select></label>
+				<label>Период с <input type="date" name="from_date" required></label>
+				<label>по <input type="date" name="to_date" required></label>
+				<label>Категория <input name="category"></label>
+				<label>Артикул <input name="sku"></label>
+				<button type="submit">Скачать XLSX</button>
+			</form>
+		</section>
+		<section class="excel-panel">
+			<h2>История импортов</h2>
+			<div id="excel-history"></div>
+			<div class="catalog-actions" id="excel-pagination"></div>
+		</section>
+	</aside>
+</div>
+<dialog id="excel-dialog"><h2>Подтверждение переноса</h2>
+	<p id="excel-dialog-text"></p>
+	<div class="catalog-actions">
+		<button type="button" id="excel-execute">Провести импорт</button>
+		<button type="button" id="excel-cancel">Вернуться</button>
+	</div>
+</dialog>
+<script defer src="/assets/retail_management/retail-excel.js"></script>
+{% endblock %}

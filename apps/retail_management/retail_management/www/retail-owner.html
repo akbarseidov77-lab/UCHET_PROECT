@@ -1,10 +1,10 @@
 {% extends "templates/retail_portal.html" %}
 {% block page %}
 <link rel="stylesheet" href="/assets/retail_management/retail-dashboard.css">
-<div class="owner-dashboard">
+<div class="owner-dashboard" data-excel="{{ '1' if dashboard_excel else '0' }}">
 <details id="dashboard-menu" class="owner-menu" open><summary>Разделы магазина</summary>
 <nav class="owner-nav" aria-label="Разделы магазина">
-	<section><h2>Розница</h2><ul><li><a href="/retail-returns">Продажи и возвраты</a></li><li><a href="/retail-finance">Финансы</a></li><li><a href="/retail-returns#return-discounts">Скидки</a></li></ul></section>
+	<section><h2>Розница</h2><ul><li><a href="/retail-returns">Продажи и возвраты</a></li><li><a href="/retail-finance">Финансы</a></li>{% if dashboard_excel %}<li><a href="/retail-excel">Импорт и экспорт</a></li>{% endif %}<li><a href="/retail-returns#return-discounts">Скидки</a></li></ul></section>
 	<section><h2>Закупки</h2><ul><li><a href="/retail-purchases">Закупки и поступления</a></li><li><a href="/retail-suppliers">Поставщики</a></li></ul></section>
 	<section><h2>Склад</h2><ul><li><a href="/retail-inventory">Склад и остатки</a></li></ul></section>
 	<section><h2>Товары</h2><ul><li><a href="/retail-catalog">Каталог товаров</a></li><li><a href="/retail-labels">Штрихкоды и этикетки</a></li></ul></section>

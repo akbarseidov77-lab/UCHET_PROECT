@@ -103,6 +103,10 @@ def save(**fields):
 	_fields(fields, ("company", "supplier", "label", "supplier_type", "tax_id", "comment", "person",
 		"phone", "email", "city", "address"))
 	company = purchase_access.company(fields["company"])
+	return _save_supplier(company, fields)
+
+
+def _save_supplier(company, fields):
 	label = _input(fields["label"], 120)
 	kind = fields["supplier_type"]
 	if kind not in ("Company", "Individual"):

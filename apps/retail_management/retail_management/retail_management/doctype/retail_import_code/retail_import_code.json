@@ -1,0 +1,44 @@
+{
+ "doctype": "DocType",
+ "name": "Retail Import Code",
+ "module": "Retail Management",
+ "engine": "InnoDB",
+ "autoname": "hash",
+ "field_order": [
+  "company",
+  "kind",
+  "source_code",
+  "target",
+  "job"
+ ],
+ "permissions": [],
+ "fields": [
+  {
+   "fieldname": "company",
+   "label": "Company",
+   "fieldtype": "Link",
+   "options": "Company"
+  },
+  {
+   "fieldname": "kind",
+   "label": "Kind",
+   "fieldtype": "Data"
+  },
+  {
+   "fieldname": "source_code",
+   "label": "Source Code",
+   "fieldtype": "Data"
+  },
+  {
+   "fieldname": "target",
+   "label": "Target",
+   "fieldtype": "Data"
+  },
+  {
+   "fieldname": "job",
+   "label": "Job",
+   "fieldtype": "Link",
+   "options": "Retail Excel Job"
+  }
+ ]
+}

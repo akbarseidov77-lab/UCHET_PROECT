@@ -362,20 +362,23 @@ def prices(**fields):
 	if any(doc.has_variants or doc.disabled or doc.get(ARCHIVED) for doc in docs):
 		_fail("invalid_variant", "Цена назначается действующим товарным вариантам.", 409)
 	for doc in docs:
-		rows = get_item_price(frappe._dict(price_list=price_list.name, uom=doc.stock_uom,
-			transaction_date=getdate()), doc.name, limit=None)
-		seasonal = set(frappe.get_all("Item Price", filters={"item_code": doc.name, "price_list": price_list.name,
-			"retail_seasonal_basis": ["!=", ""]}, pluck="name"))
-		current = get_prices_fitting_packing_unit([row for row in rows if row.name not in seasonal], 1)
-		price = _locked("Item Price", current[0].name) if current else frappe.get_doc({
-			"doctype": "Item Price", "item_code": doc.name, "price_list": price_list.name,
-			"uom": doc.stock_uom, "valid_from": getdate(),
-		})
-		if price.price_list_rate != amount or price.is_new():
-			price.price_list_rate = amount
-			_save(price)
+		_set_price(doc, price_list.name, amount)
 	return {"count": len(docs)}
 
+
+def _set_price(doc, price_list, amount):
+	rows = get_item_price(frappe._dict(price_list=price_list, uom=doc.stock_uom,
+		transaction_date=getdate()), doc.name, limit=None)
+	seasonal = set(frappe.get_all("Item Price", filters={"item_code": doc.name, "price_list": price_list,
+		"retail_seasonal_basis": ["!=", ""]}, pluck="name"))
+	current = get_prices_fitting_packing_unit([row for row in rows if row.name not in seasonal], 1)
+	price = _locked("Item Price", current[0].name) if current else frappe.get_doc({
+		"doctype": "Item Price", "item_code": doc.name, "price_list": price_list,
+		"uom": doc.stock_uom, "valid_from": getdate(),
+	})
+	if price.price_list_rate != amount or price.is_new():
+		price.price_list_rate = amount
+		_save(price)
 
 def _set_variant_categories(models, category):
 	children = frappe.get_all("Item", filters={"variant_of": ["in", models]}, pluck="name")
