@@ -67,6 +67,8 @@ def initialize(demo=False, repair=False):
 	_new_site(None, SITE, db_type="mariadb", db_host="db", db_port=3306, db_root_username="root",
 		db_root_password=DB_ROOT.read_text().strip(), admin_password=password,
 		mariadb_user_host_login_scope="%", install_apps=list(APPS[1:]))
+	# The installer leaves the current site's configuration in Frappe's thread locals.
+	frappe.destroy()
 	site_values = json.loads(SITE_CONFIG.read_text())
 	site_values.update(host_name=URL, retail_demo=int(demo), developer_mode=0, mute_emails=True)
 	dump(SITE_CONFIG, site_values)
