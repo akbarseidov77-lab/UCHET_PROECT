@@ -23,14 +23,14 @@ from retail_management.store_model import STORE
 STOCK_BATCH = 60
 
 
-def locked_stores(company, names):
+def selected_stores(company, names, *, lock):
 	rows = frappe.get_all(STORE, filters={"company": company, "name": ["in", list(names)]},
 		fields=["name", "warehouse"], order_by="warehouse, name")
 	if len(rows) != len(names):
 		_fail("forbidden", "Один из магазинов недоступен.", 403)
 	result = {}
 	for row in rows:
-		store = _store(company, row.name, lock=True)
+		store = _store(company, row.name, lock=lock)
 		inventory._active(store)
 		result[row.name] = store
 	return result
@@ -75,12 +75,8 @@ def _brand(brand):
 
 
 def _new_model(row, category):
-	uom = frappe.db.get_value("UOM", {"uom_name": "Штука", "enabled": 1}) or frappe.db.get_value(
-		"UOM", {"uom_name": "Nos", "enabled": 1})
-	if not uom:
-		_fail("configuration", "Настройте единицу учёта «Штука» или Nos.", 409)
 	return catalog._save(frappe.get_doc({"doctype": "Item", "item_code": make_autoname("MOD-.########"),
-		"item_name": row["model"], "item_group": category, "stock_uom": uom, "brand": _brand(row["brand"]),
+		"item_name": row["model"], "item_group": category, "stock_uom": catalog.stock_unit(), "brand": _brand(row["brand"]),
 		SEASON: row["season"], "is_stock_item": 1, "has_variants": 1, "valuation_method": "FIFO",
 		"attributes": [{"attribute": name} for name in ATTRIBUTES]})).name
 
@@ -230,9 +226,16 @@ def _reconcile(company, documents, expected):
 			{"warehouse": warehouse, "qty": cell[0], "cost": cell[1]} for warehouse, cell in sorted(by_warehouse.items())]}
 
 
-def apply(company, plan, stores, config, job):
+def apply(company, plan, stores, config, job, *, lock_after_catalog=False):
 	targets, created = _catalog_rows(plan, config)
 	vendors = _supplier_rows(company, plan["suppliers"])
+	if lock_after_catalog:
+		# All stock pairs contain new, uncommitted variants. Lock the outlets
+		# before posting and recheck them against the reviewed configuration.
+		locked = selected_stores(company, stores, lock=True)
+		if locked != stores:
+			_fail("preview_stale", "Настройки торговой точки изменились. Проверьте файл заново.", 409)
+		stores = locked
 	documents, expected = _stock_rows(company, plan["stock"], stores, targets, config, job)
 	report = _reconcile(company, documents, expected)
 	records = [("Item", row["source"], targets[row["target"]]) for row in plan["products"]]

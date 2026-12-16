@@ -1,0 +1,101 @@
+{
+  "before": {
+    "history": 10000,
+    "existing_sku": 5000,
+    "lookup_seconds": {
+      "count": 20,
+      "mean": 0.055,
+      "median": 0.047,
+      "p95": 0.139,
+      "max": 0.15
+    },
+    "quote_seconds": {
+      "count": 20,
+      "mean": 0.392,
+      "median": 0.187,
+      "p95": 1.571,
+      "max": 1.761
+    },
+    "sale_seconds": {
+      "count": 20,
+      "mean": 3.142,
+      "median": 1.271,
+      "p95": 20.443,
+      "max": 21.208
+    },
+    "owners_seconds": {
+      "count": 5,
+      "mean": 3.262,
+      "median": 3.039,
+      "p95": 4.778,
+      "max": 4.778
+    },
+    "export": {
+      "seconds": 4.277,
+      "bytes": 221200
+    },
+    "import": {
+      "elapsed_seconds": 20.314,
+      "worker": {
+        "peak_rss_kib": 167900,
+        "seconds": 18.495
+      },
+      "documents": 4,
+      "new_sku": 120
+    },
+    "errors": 0
+  },
+  "after": {
+    "history": 10000,
+    "existing_sku": 5000,
+    "lookup_seconds": {
+      "count": 20,
+      "mean": 0.081,
+      "median": 0.054,
+      "p95": 0.148,
+      "max": 0.534
+    },
+    "quote_seconds": {
+      "count": 20,
+      "mean": 0.394,
+      "median": 0.276,
+      "p95": 0.936,
+      "max": 1.059
+    },
+    "sale_seconds": {
+      "count": 20,
+      "mean": 2.208,
+      "median": 1.475,
+      "p95": 4.995,
+      "max": 7.17
+    },
+    "owners_seconds": {
+      "count": 5,
+      "mean": 3.467,
+      "median": 3.496,
+      "p95": 4.587,
+      "max": 4.587
+    },
+    "export": {
+      "seconds": 4.646,
+      "bytes": 225862
+    },
+    "import": {
+      "elapsed_seconds": 45.966,
+      "worker": {
+        "peak_rss_kib": 169872,
+        "seconds": 14.771
+      },
+      "documents": 4,
+      "new_sku": 120
+    },
+    "errors": 0
+  },
+  "mariadb_status_delta": {
+    "Innodb_buffer_pool_reads": 254,
+    "Innodb_row_lock_time": 20917,
+    "Innodb_row_lock_waits": 57,
+    "Questions": 49351
+  },
+  "measurement": "Isolated native Bench on release sources; synthetic 10,000 history rows, actual new POS transactions and opening import during each run."
+}

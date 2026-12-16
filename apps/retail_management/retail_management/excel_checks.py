@@ -362,6 +362,25 @@ def conflicts():
 			frappe.set_user("Administrator")
 		check(17, "сбой после штатного проведения откатил склад, GL, каталог и соответствия")
 
+		select_stores = excel_posting.selected_stores
+
+		def changed_store(company, names, *, lock):
+			stores = select_stores(company, names, lock=lock)
+			if lock:
+				next(iter(stores.values())).cost_center = "Учебное изменение центра затрат"
+			return stores
+
+		frappe.set_user(actor)
+		try:
+			with patch.object(excel_posting, "selected_stores", side_effect=changed_store):
+				failure = excel_import._attempt(frappe.get_doc(JOB, jobs[0]), previews[0]["token"])
+			assert failure["code"] == "preview_stale", failure
+			assert {key: frappe.db.count(key) for key in baseline} == baseline
+			frappe.db.commit()
+		finally:
+			frappe.set_user("Administrator")
+		check(16, "изменение настроек склада при поздней блокировке откатывает новые карточки")
+
 		# A genuine catalog modification makes the stored reference fingerprint stale.
 		root = frappe.db.get_value("Item Group", {"is_group": 1, "parent_item_group": ["is", "not set"]})
 		frappe.db.set_value("Item Group", root, "modified", frappe.utils.now_datetime(), update_modified=False)

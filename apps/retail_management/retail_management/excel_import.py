@@ -237,15 +237,17 @@ def _execute(job, token):
 		frappe.db.set_value(JOB, job.name, {"status": DONE,
 			"result": _json({**result, "duplicate_of": existing}), "semantic_hash": ""})
 		return {**result, "duplicate_of": existing}
-	preview = json.loads(job.preview)
-	names = {row["store"] for row in preview["summary"]["stores"]}
-	stores = excel_posting.locked_stores(job.company, names)
+	summary = json.loads(job.preview)["summary"]
+	names = {row["store"] for row in summary["stores"]}
+	new_stock_only = bool(names and summary["sku"] == summary["new_variants"])
+	stores = excel_posting.selected_stores(job.company, names, lock=not new_stock_only)
 	catalog._dictionary_lock()
 	plan = excel_plan.build(job.company, rows, config, issues)
 	expected = _hash([fingerprint, plan["state"], _json(config), job.file_hash])
 	if expected != token or any(row["level"] == "Ошибка" for row in plan["issues"]):
 		_fail("preview_stale", "Каталог, цена или склад изменились. Проверьте файл заново.", 409)
-	result = excel_posting.apply(job.company, plan, stores, config, job.name)
+	result = excel_posting.apply(job.company, plan, stores, config, job.name,
+		lock_after_catalog=new_stock_only)
 	result = {"job": job.name, **result}
 	frappe.db.set_value(JOB, job.name, {"status": DONE, "result": _json(result)})
 	return result

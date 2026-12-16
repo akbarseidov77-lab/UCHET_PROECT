@@ -1,0 +1,248 @@
+Настройка пустого магазина
+PASS empty store setup, accounts, users and point
+
+Финансы на изолированном Bench
+PASS 06 признание и оплата расхода в разных документах без повторного уменьшения прибыли
+PASS 07 два частичных платежа и запрет переплаты
+PASS 18 вложение 100 000 и изъятие 20 000
+PASS 19 перевод между денежными счетами
+PASS 23 общий расход не распределяется по точкам
+PASS 24 гонка двух запросов и повтор черновика расхода
+PASS 25 сбой после проводок откатывает проведение и GL
+PASS 01 два складских слоя, две продажи и сверка SLE/GL
+PASS 02 возврат, восстановление себестоимости и расход
+PASS 21 отложенная выплата погашает обязательство и уменьшает деньги
+PASS 14 капитализация доставки до реализации, стоимость проданных товаров и остатка
+PASS 16 отказ повторной капитализации
+PASS 27 кассиру недоступны финансовые API и экспорт, чужая организация отклоняется
+PASS 03 две торговые точки, общие затраты и взвешенный оборот
+PASS 04 закупка и оплата увеличивают запас и уменьшают деньги
+PASS 05 частичная реализация запасов
+PASS 12 возврат брака восстанавливает себестоимость и отражает ровно одно списание
+PASS 17 зачисление эквайринга и комиссия без повторной выручки
+PASS 26 единый расчёт возвратов и финансов, фильтр точки и сверка с SLE
+
+Импорт и экспорт на изолированном Bench
+PASS 01 пустой шаблон и загруженная заполненная книга
+PASS 02 свой лист и переставленные заголовки
+PASS 10 29 вещей на 32 700 ₽ в предпросмотре без складских и финансовых документов
+PASS 03 24 SKU, цены, размерные варианты и начальные остатки
+PASS 04 один SKU на двух складах
+PASS 19 импорт не изменил прибыль, деньги и обязательства
+PASS 06 второй старый код связан с исходным SKU
+PASS 07 ведущие нули, конфликт и отсутствие повторной генерации
+PASS 11 повтор исходного файла возвращает записанный результат
+PASS 12 другое имя, повторно сохранённая книга и порядок строк
+PASS 13 исправленный файл пересекается с проведённым начальным вводом
+PASS 18 действующий склад защищён от повторного ввода
+PASS 05 FIFO 4 700 ₽ себестоимости и остаток 3 400 ₽ после продажи трёх вещей
+PASS 20 повторная поставка, продажа и возврат используют один SKU
+PASS 21 экспорт каталога и складов
+PASS 22 XLSX финансов сверён с исходной выручкой
+PASS 23 период, точка, категория и SKU ограничивают экспорт движений
+PASS 25 отказ кассиру в отчётах, разделе и архивных файлах
+
+Параллельные подтверждения и откат
+PASS 09 ошибки исходных строк, закрытое проведение и отчёт XLSX
+PASS 17 сбой после штатного проведения откатил склад, GL, каталог и соответствия
+PASS 16 изменение каталога после проверки делает предпросмотр устаревшим
+PASS 15 конкурентное подтверждение двух заданий создало один набор складских документов
+
+Изоляция организаций
+PASS 25 вторая организация изолирована в истории, API, архиве и по прямой ссылке на файл
+
+Снимок исторических данных
+PASS isolated copy migrated and historical snapshots matched
+
+Проверка второго бизнеса
+PASS independent databases, users, same SKU and barcode, photos, sales and financial registers
+
+Резервное копирование и восстановление
+PASS DB and private/public files restored in 57 seconds including creation of a new site
+
+Сверка базы и файлов
+PASS restored users, roles, items, files, invoices, payment ledger, GL, SLE, FIFO and import history match
+
+Повтор после восстановления
+PASS 14 после перезапуска подтверждение возвращает те же складские документы
+
+Входы после восстановления
+PASS restored owner and cashier logins
+
+Приёмка через HTTPS на самостоятельном Compose
+
+finance
+PASS 06 признание и оплата расхода в разных документах без повторного уменьшения прибыли
+PASS 07 два частичных платежа и запрет переплаты
+PASS 18 вложение 100 000 и изъятие 20 000
+PASS 19 перевод между денежными счетами
+PASS 22 период с расходами и нулевой выручкой
+PASS 23 общий расход не распределяется по точкам
+PASS 24 гонка двух запросов и повтор черновика расхода
+PASS 25 сбой после проводок откатывает проведение и GL
+PASS 01 два складских слоя, две продажи и сверка SLE/GL
+PASS 02 возврат, восстановление себестоимости и расход
+PASS 21 отложенная выплата погашает обязательство и уменьшает деньги
+PASS 14 капитализация доставки до реализации, стоимость проданных товаров и остатка
+PASS 16 отказ повторной капитализации
+PASS 27 кассиру недоступны финансовые API и экспорт, чужая организация отклоняется
+PASS 03 две торговые точки, общие затраты и взвешенный оборот
+PASS 04 закупка и оплата увеличивают запас и уменьшают деньги
+PASS 05 частичная реализация запасов
+PASS 12 возврат брака восстанавливает себестоимость и отражает ровно одно списание
+PASS 17 зачисление эквайринга и комиссия без повторной выручки
+PASS 26 единый расчёт возвратов и финансов, фильтр точки и сверка с SLE
+PASS release finance
+
+excel
+PASS 01 пустой шаблон и загруженная заполненная книга
+PASS 02 свой лист и переставленные заголовки
+PASS 10 29 вещей на 32 700 ₽ в предпросмотре без складских и финансовых документов
+PASS 03 24 SKU, цены, размерные варианты и начальные остатки
+PASS 04 один SKU на двух складах
+PASS 19 импорт не изменил прибыль, деньги и обязательства
+PASS 06 второй старый код связан с исходным SKU
+PASS 07 ведущие нули, конфликт и отсутствие повторной генерации
+PASS 11 повтор исходного файла возвращает записанный результат
+PASS 12 другое имя, повторно сохранённая книга и порядок строк
+PASS 13 исправленный файл пересекается с проведённым начальным вводом
+PASS 18 действующий склад защищён от повторного ввода
+PASS 05 FIFO 4 700 ₽ себестоимости и остаток 3 400 ₽ после продажи трёх вещей
+PASS 20 повторная поставка, продажа и возврат используют один SKU
+PASS 21 экспорт каталога и складов
+PASS 22 XLSX финансов сверён с исходной выручкой
+PASS 23 период, точка, категория и SKU ограничивают экспорт движений
+PASS 25 отказ кассиру в отчётах, разделе и архивных файлах
+PASS release excel
+
+excel-conflicts
+PASS 09 ошибки исходных строк, закрытое проведение и отчёт XLSX
+PASS 17 сбой после штатного проведения откатил склад, GL, каталог и соответствия
+PASS 16 изменение каталога после проверки делает предпросмотр устаревшим
+PASS 15 конкурентное подтверждение двух заданий создало один набор складских документов
+PASS release excel-conflicts
+
+excel-parsing
+PASS 08 UTF‑8 BOM, Windows‑1251, кириллица, исходный текст идентификатора
+PASS 24 формулы, внешние ссылки, повреждённые XLSX и ограничение размера
+PASS release excel-parsing
+
+excel-permissions
+PASS 25 вторая организация изолирована в истории, API, архиве и по прямой ссылке на файл
+PASS release excel-permissions
+
+catalog-final
+PASS release catalog
+
+purchases
+PASS release purchases
+
+inventory
+PASS 03 opening and GL
+PASS 01 three outlets, valuation and pagination
+PASS 04 opening layers
+PASS 05 unchanged count
+PASS 09 native FIFO after matching count and shortage
+PASS 06, 07, 08 shortage, surplus, untouched rows and category/full
+PASS 10 movement conflict including equal ending stock
+PASS 11 write-off valuation and P&L
+PASS 12 simultaneous issue with sales, purchases, transfers and supplier returns
+PASS 15 age bands, partial sale, unknown age and transfer
+PASS 16 zero stock, threshold and unset threshold
+PASS 17 barcode leading zero, scan twice, unknown, manual zero
+PASS 02 native stock history
+PASS 18 cashier API, REST, reports, export, print and safe stock
+PASS 13 replay before restart; run verify_restart separately
+PASS 14 post-ledger failure rollback
+PASS release inventory
+
+labels
+PASS 01 individual issue; 02 immediate retries
+PASS 05 UPC and internal; 07 global uniqueness and native safeguards
+PASS 03 category generation for 100 SKU
+PASS 04 parallel overlapping and distinct variants, model and receipt
+PASS 08 repeated procurement preserves the SKU and barcode
+PASS 09 identical code and isolated stock in three stores
+PASS 10 exactly 20 receipt labels across five variants
+PASS 11 independent print quantities
+PASS 12 historical reprint
+PASS 13 new price, historical price and ledgers
+PASS 18 unknown code via RPC; 19 cashier and company boundary
+PASS release labels
+
+pos-replay-prepare
+PASS 01 shift, no duplicate, no checkout without shift
+PASS 03 barcode, exact SKU, name and partial name
+PASS 07 8600 in one invoice; 18 separate warehouses
+PASS 08 cash and change; 09 card and SBP ledger
+PASS 10 repricing and concurrent price update; 13 replay; 14 dropped HTTP result after repricing
+PASS 11 insufficiency; 12 and 17 separate cashiers competing on last unit
+PASS 15 rollback after both native ledgers
+PASS 16 FIFO 7400/3200/4200
+PASS 21 and 22 own receipt, tampering, print and restricted API; 24 owner sees live invoice
+PASS 19 cash expected 17000, counted 16800 and reconciliation -200
+PASS 20 sale and close serialized
+PASS release pos
+
+returns
+PASS 01 linked credit, source and historical income and stock ledgers
+PASS 02 partial 8600 minus 2800, stock isolation, filters and financial period
+PASS 03 three units across two documents; excessive return rejected
+PASS 04 historical 3900 after repricing and the original rounded payment across partial credits
+PASS 05 original 10-percent discount retained on credit
+PASS 06 FIFO from two sales, net revenue 3900, COGS 1500, margin 2400
+PASS 07 multilayer sale: native average 1600 per unit across SLE and GL
+PASS 08 quarantine, linked material issue, one loss, review stock isolated
+PASS 09 original outlet warehouse only
+PASS 10 cash, card and SBP native payout accounts
+PASS 11 deferred payout, document settlement, duplicate rejected
+PASS 12 old closing preserved; payout linked to current shift
+PASS 13 submitted POS closing preserves 13100 expected cash
+PASS 14 3900 credit, 4500 replacement, only 600 received
+PASS 15 equal exchange has no payment; negative exchange pays only the difference
+PASS 16 10 percent, 4500 payable, 2000 COGS, 2500 margin
+PASS 17 fixed item and basket discounts allocate exact kopecks across partial credits
+PASS 18 cashier request, independent owner approval, single redemption
+PASS 19 API rejects cashier price and discount inputs
+PASS 20 approval rejects basket and price drift; seasonal precedence and overlap
+PASS 21 original sale replay only; new logical sale returns to regular price
+PASS 22 concurrent credits cannot exceed original quantity
+PASS 23 closing captures posted payout or rejects payout in closed shift
+PASS 25 error after native submit rolls back stock and credit; retry works
+PASS 26 owner-only adjustments and financial reads; safe cashier receipt
+PASS release returns
+
+staff
+PASS release staff
+
+stores
+PASS release stores
+
+dashboard
+PASS A0 пороги сравнений, нулевые продажи, копейки и защита выгрузок
+PASS A1 сверка дашборда, финансов, сравнения и трёх интервалов
+PASS A2 фильтр, закрытый магазин, московское время и пустая историческая база
+PASS A3 пять группировок товаров, сортировка, серверная страница и сверка
+PASS A4 возраст запасов сверяется с Bin
+PASS A5 шесть форм CSV и кодировка
+PASS A6 кассир и подмена компании
+PASS A7 обновление до закрытия смены, два продавца одной точки и автор возврата
+PASS A8 появление и исчезновение уведомления о минимальном остатке
+PASS release dashboard
+
+delivery-final
+PASS 15 штатный Repost Item Valuation и совпадение GL/SLE (partial)
+PASS release delivery
+
+pos-restart-verified
+PASS 02 and 13 recovered shift and identical sale after restart
+PASS release pos-restart
+
+PASS TLS Socket.IO handshake
+
+PASS no external Internet route from application container
+PASS Chromium: два независимых контекста, защищённая cookie, шаблон XLSX и отсутствие запросов к внешним хостам
+PASS Compose: команда backup создала архив, команда verify подтвердила контрольные суммы
+PASS Compose: штатная команда restore на отдельном проекте с чистыми томами, 110 с с созданием сайта и миграцией
+PASS Compose: 16 контрольных снимков совпали напрямую, включая хеши файлов, FIFO, финансов и Excel
+PASS Compose: все 749 назначений ролей совпали с SQL-копией, миграция перевыпустила два идентификатора строк Workspace
