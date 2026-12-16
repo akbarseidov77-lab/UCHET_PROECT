@@ -1,0 +1,25 @@
+{
+  "company": "Мой магазин одежды",
+  "abbreviation": "SHOP",
+  "country": "ru",
+  "language": "ru",
+  "timezone": "Europe/Moscow",
+  "currency": "RUB",
+  "uom": "Штука",
+  "store": "Первая торговая точка",
+  "address": "",
+  "warehouse": "Магазин",
+  "price_list": "Розница магазина",
+  "walk_in_customer": "Розничный покупатель",
+  "payments": [
+    {"name": "Наличные магазина", "type": "Cash"},
+    {"name": "Карта магазина", "type": "Bank"},
+    {"name": "СБП магазина", "type": "Bank"}
+  ],
+  "accounts": {},
+  "administrator": {"email": "shop-admin@example.com", "name": "Администратор", "password_file": "admin-user"},
+  "owner": {"email": "owner@example.com", "name": "Владелец", "password_file": "owner-user"},
+  "cashiers": [
+    {"email": "cashier@example.com", "name": "Кассир", "password_file": "cashier-user"}
+  ]
+}

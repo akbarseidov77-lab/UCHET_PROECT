@@ -9,9 +9,9 @@ from frappe.model.naming import make_autoname
 from frappe.query_builder import Order
 from frappe.query_builder.functions import IfNull, Lower, Sum
 from frappe.utils import getdate
+
 from erpnext.controllers.item_variant import create_variant
 from erpnext.stock.get_item_details import get_item_price, get_prices_fitting_packing_unit
-
 from retail_management import staff
 from retail_management.cashier import _endpoint, _fail, _fields, _money, _posting_permissions, _text
 from retail_management.catalog_photos import approved_urls, change
@@ -213,6 +213,14 @@ def category(**fields):
 	return {"category": doc.name}
 
 
+def stock_unit():
+	configured = frappe.defaults.get_global_default("retail_stock_uom")
+	for label in (configured, "Штука", "Nos"):
+		if label and frappe.db.get_value("UOM", {"name": label, "enabled": 1, "must_be_whole_number": 1}):
+			return label
+	_fail("configuration", "Настройте целочисленную единицу учёта запасов.", 409)
+
+
 @_endpoint("POST", retry=True)
 def model(**fields):
 	_fields(fields, ("model", "label", "category", "description", "brand", "season", "legacy_sku"))
@@ -227,12 +235,8 @@ def model(**fields):
 		if not doc.has_variants:
 			_fail("invalid_model", "Выберите карточку модели.")
 	else:
-		uom = frappe.db.get_value("UOM", {"uom_name": "Штука", "enabled": 1}) or frappe.db.get_value(
-			"UOM", {"uom_name": "Nos", "enabled": 1})
-		if not uom:
-			_fail("configuration", "Настройте единицу учёта «Штука» или Nos.", 409)
 		doc = frappe.get_doc({"doctype": "Item", "item_code": make_autoname("MOD-.########"),
-			"stock_uom": uom, "is_stock_item": 1, "has_variants": 1, "valuation_method": "FIFO",
+			"stock_uom": stock_unit(), "is_stock_item": 1, "has_variants": 1, "valuation_method": "FIFO",
 			"attributes": [{"attribute": name} for name in ATTRIBUTES]})
 	previous_group = doc.item_group
 	doc.update({"item_name": _input(fields["label"], 120), "item_group": group,
@@ -313,8 +317,8 @@ def variants(**fields):
 @_endpoint("POST", retry=True)
 def barcodes(**fields):
 	_fields(fields, ("sku", "codes"))
-	from retail_management.barcodes import INTERNAL_PATTERN, locked_item
 	from retail_management.barcode_schema import INTERNAL
+	from retail_management.barcodes import INTERNAL_PATTERN, locked_item
 
 	staff._companies()
 	doc = locked_item(_text(fields["sku"]))

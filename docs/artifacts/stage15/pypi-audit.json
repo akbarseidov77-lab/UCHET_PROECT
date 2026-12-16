@@ -1,0 +1,45 @@
+{
+  "examined_packages": 215,
+  "findings": [
+    {
+      "name": "orjson",
+      "version": "3.13.0",
+      "advisory": "PYSEC-2026-4404",
+      "aliases": [
+        "CVE-2026-111186",
+        "GHSA-gxwc-9pfr-x84p"
+      ],
+      "fix_versions": []
+    },
+    {
+      "name": "orjson",
+      "version": "3.13.0",
+      "advisory": "PYSEC-2026-4405",
+      "aliases": [
+        "CVE-2026-111189",
+        "GHSA-xx49-6mph-j9xm"
+      ],
+      "fix_versions": []
+    },
+    {
+      "name": "orjson",
+      "version": "3.13.0",
+      "advisory": "PYSEC-2026-4403",
+      "aliases": [
+        "CVE-2026-111182",
+        "GHSA-8w9h-qcf8-jg86"
+      ],
+      "fix_versions": []
+    },
+    {
+      "name": "orjson",
+      "version": "3.13.0",
+      "advisory": "PYSEC-2026-4406",
+      "aliases": [
+        "CVE-2026-120506",
+        "GHSA-x24x-6cph-g679"
+      ],
+      "fix_versions": []
+    }
+  ]
+}

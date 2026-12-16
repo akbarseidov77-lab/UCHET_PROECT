@@ -1,0 +1,108 @@
+name: ${RETAIL_PROJECT:-uchet-retail}
+
+x-logs: &logs
+  driver: local
+  options: {max-size: "10m", max-file: "5"}
+
+x-app: &app
+  image: ${RETAIL_IMAGE:-uchet-retail:stage15}
+  restart: unless-stopped
+  logging: *logs
+  environment:
+    RETAIL_SITE: ${RETAIL_SITE:?Set RETAIL_SITE}
+    RETAIL_URL: ${RETAIL_URL:?Set RETAIL_URL}
+  volumes:
+    - sites:/opt/retail/sites
+  networks: [backend]
+  depends_on:
+    db: {condition: service_healthy}
+    cache: {condition: service_healthy}
+    queue: {condition: service_healthy}
+  security_opt: [no-new-privileges:true]
+
+services:
+  db:
+    image: mariadb:11.8.9@sha256:e1d5495f445654134f226f55a41ce0da227116f6f27f283101f405c794d841fc
+    restart: unless-stopped
+    logging: *logs
+    environment:
+      MARIADB_ROOT_PASSWORD_FILE: /run/secrets/db_root
+      MARIADB_ROOT_HOST: "%"
+    command: [--character-set-server=utf8mb4, --collation-server=utf8mb4_unicode_ci]
+    secrets: [db_root]
+    volumes: [db-data:/var/lib/mysql]
+    networks: [backend]
+    healthcheck:
+      test: [CMD, healthcheck.sh, --connect, --innodb_initialized]
+      interval: 4s
+      timeout: 4s
+      retries: 30
+  cache:
+    image: redis:8.0.6@sha256:ae471bdc20de180beed36e347d170ec0bdf8faa327959ea1f24692f22b05b955
+    restart: unless-stopped
+    logging: *logs
+    networks: [backend]
+    command: [redis-server, --save, "", --appendonly, "no", --maxmemory, 256mb, --maxmemory-policy, allkeys-lru]
+    healthcheck: &redis-health
+      test: [CMD, redis-cli, ping]
+      interval: 4s
+      timeout: 3s
+      retries: 15
+  queue:
+    image: redis:8.0.6@sha256:ae471bdc20de180beed36e347d170ec0bdf8faa327959ea1f24692f22b05b955
+    restart: unless-stopped
+    logging: *logs
+    networks: [backend]
+    command: [redis-server, --appendonly, "yes"]
+    volumes: [queue-data:/data]
+    healthcheck: *redis-health
+  app:
+    <<: *app
+    environment:
+      RETAIL_SITE: ${RETAIL_SITE:?Set RETAIL_SITE}
+      RETAIL_URL: ${RETAIL_URL:?Set RETAIL_URL}
+      RETAIL_WEB_WORKERS: ${RETAIL_WEB_WORKERS:-4}
+    command: [supervisord, -c, /opt/retail/apps/erpnext/ops/retail/deploy/supervisord.conf]
+    stop_grace_period: 11m
+    healthcheck:
+      test: [CMD-SHELL, 'curl -fsS -H "X-Frappe-Site-Name: $$RETAIL_SITE" http://127.0.0.1:8000/api/method/ping >/dev/null']
+      interval: 8s
+      timeout: 5s
+      retries: 15
+  proxy:
+    <<: *app
+    user: "0:0"
+    command: [/opt/retail/apps/erpnext/ops/retail/deploy/proxy.sh]
+    depends_on:
+      app: {condition: service_healthy}
+    networks:
+      backend:
+        aliases: ["${RETAIL_SITE}"]
+      edge: {}
+    ports:
+      - "${RETAIL_BIND:-127.0.0.1}:${RETAIL_PORT:-8443}:8443"
+    volumes:
+      - sites:/opt/retail/sites:ro
+      - ${RETAIL_TLS_DIR:?Set RETAIL_TLS_DIR}:/run/retail/tls:ro
+  tools:
+    <<: *app
+    user: "0:0"
+    profiles: [manual]
+    restart: "no"
+    working_dir: /opt/retail/sites
+    secrets: [db_root]
+    volumes:
+      - sites:/opt/retail/sites
+      - ${RETAIL_PRIVATE_DIR:?Set RETAIL_PRIVATE_DIR}:/run/retail/private:ro
+      - ${RETAIL_TLS_DIR:?Set RETAIL_TLS_DIR}/fullchain.pem:/run/retail/ca.pem:ro
+      - ${RETAIL_BACKUP_DIR:?Set RETAIL_BACKUP_DIR}:/backups
+secrets:
+  db_root:
+    file: ${RETAIL_PRIVATE_DIR:?Set RETAIL_PRIVATE_DIR}/db-root
+networks:
+  backend: {internal: true}
+  edge: {}
+volumes:
+  db-data: {}
+  queue-data: {}
+  sites: {}

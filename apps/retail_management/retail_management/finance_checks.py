@@ -332,7 +332,7 @@ def run():
 		assert sum(row["net_revenue"] for row in native) == point["totals"]["net_revenue"]
 		assert sum(row["net_cost"] for row in native) == point["totals"]["net_cost"]
 		frappe.db.rollback()
-		for detail in (x for x in point["details"] if x["doctype"] == "Sales Invoice"):
+		for detail in (x for x in point["details"] if "sales" in x or "returns" in x):
 			expected = detail.get("restored", 0) - detail.get("cost", 0)
 			assert returns.ledger_amounts([detail["name"]]).get(detail["name"], 0) == expected
 		_pass(26, "единый расчёт возвратов и финансов, фильтр точки и сверка с SLE")
