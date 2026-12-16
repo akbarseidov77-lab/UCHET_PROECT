@@ -4,6 +4,9 @@ import hashlib
 import json
 import os
 import sys
+from datetime import date, datetime
+from decimal import Decimal
+from importlib.util import find_spec
 from pathlib import Path
 from unittest.mock import patch
 
@@ -61,6 +64,7 @@ def suite(part):
 		"excel-conflicts": excel_checks.conflicts,
 		"excel-permissions": excel_checks.permissions,
 		"excel-parsing": excel_checks.parsing,
+		"json": json_contract,
 	}
 	with patch.object(requests.Session, "request", request):
 		result = cases[part]()
@@ -69,6 +73,31 @@ def suite(part):
 			assert result["fifo_return"] == [1, 3900, 1500, 1700, 2400]
 			assert result["transfer_balances"] == [1, 3]
 	print("PASS release", part, flush=True)
+
+
+def json_contract():
+	import meteorjson
+	from frappe.utils.data import orjson_dumps
+	from frappe.utils.response import json_handler
+
+	assert find_spec("orjson") is None
+	assert meteorjson.__version__ == "3.13.0"
+	payload = {"date": date(2026, 1, 2), "time": datetime(2026, 1, 2, 3, 4, 5),
+		"money": Decimal("3900.75"), "code": "0001234567890", "name": "Пальто", 42: True}
+	encoded = orjson_dumps(payload, default=json_handler)
+	assert isinstance(encoded, str) and "Пальто" in encoded
+	assert frappe.parse_json(encoded) == {
+		"date": "2026-01-02", "time": "2026-01-02 03:04:05", "money": 3900.75,
+		"code": "0001234567890", "name": "Пальто", "42": True,
+	}
+	buf = meteorjson.dumps(payload["name"])
+	assert isinstance(buf, bytes) and meteorjson.loads(memoryview(buf)) == payload["name"]
+	try:
+		meteorjson.loads(b'{"value":}')
+	except meteorjson.JSONDecodeError:
+		pass
+	else:
+		raise AssertionError("Malformed JSON was accepted")
 
 
 def digest(rows):

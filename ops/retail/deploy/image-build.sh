@@ -31,6 +31,9 @@ git -C apps/frappe remote add origin https://github.com/frappe/frappe.git
 git -C apps/frappe fetch --depth 1 origin "$RETAIL_FRAPPE_REV"
 git -C apps/frappe checkout --detach FETCH_HEAD
 [[ "$(git -C apps/frappe rev-parse HEAD)" == "$RETAIL_FRAPPE_REV" ]]
+patch_dir="$PWD/apps/erpnext/ops/retail/deploy/patches"
+git -C apps/frappe apply --check "$patch_dir/frappe-meteorjson.patch"
+git -C apps/frappe apply "$patch_dir/frappe-meteorjson.patch"
 ln -s /opt/retail/apps/erpnext/apps/retail_management apps/retail_management
 printf '%s\n' frappe erpnext retail_management > sites/apps.txt
 printf '%s\n' '{"socketio_port":9000}' > sites/common_site_config.json
@@ -42,10 +45,15 @@ yarn --cwd apps/erpnext install "${yarn_flags[@]}" --ignore-scripts
 yarn --cwd apps/erpnext/banking install "${yarn_flags[@]}"
 yarn --cwd apps/erpnext/islands install "${yarn_flags[@]}"
 
+uv pip install --python env/bin/python --require-hashes --only-binary :all: --no-deps \
+    -r "$patch_dir/meteorjson-linux-x86_64.txt"
 uv pip install --python env/bin/python -e apps/frappe -e apps/erpnext -e apps/retail_management
 uv pip check --python env/bin/python
+/opt/toolchain/bench/bin/python -c 'import importlib.util; assert importlib.util.find_spec("orjson") is None'
+env/bin/python -c 'import importlib.util, meteorjson; assert meteorjson.__version__ == "3.13.0"; assert importlib.util.find_spec("orjson") is None'
 (cd sites && python -m frappe.utils.bench_helper frappe build --production --force)
 uv pip freeze --python env/bin/python > config/python-packages.txt
+uv pip freeze --python /opt/toolchain/bench/bin/python > config/bench-packages.txt
 dpkg-query -W > config/system-packages.txt
 cp apps/erpnext/ops/retail/versions.env config/versions.env
 printf '%s\n' "$1" > config/source-revision

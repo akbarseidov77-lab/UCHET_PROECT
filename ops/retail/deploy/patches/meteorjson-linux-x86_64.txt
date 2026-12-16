@@ -1,0 +1,2 @@
+meteorjson==3.13.0 \
+    --hash=sha256:c8e024b2f490f69eae8cdcf7c1c6132bf832f091ff749b63e401daa60ae3312a

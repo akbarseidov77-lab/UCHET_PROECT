@@ -1,0 +1,143 @@
+--- a/frappe/app.py
++++ b/frappe/app.py
+@@ -6,7 +6,7 @@
+ import os
+ import sys
+ 
+-import orjson
++import meteorjson as orjson
+ from werkzeug.exceptions import Gone, HTTPException, NotFound
+ from werkzeug.middleware.proxy_fix import ProxyFix
+ from werkzeug.middleware.shared_data import SharedDataMiddleware
+--- a/frappe/apps.py
++++ b/frappe/apps.py
+@@ -4,7 +4,7 @@
+ import os
+ import re
+ 
+-import orjson
++import meteorjson as orjson
+ 
+ import frappe
+ from frappe import _
+--- a/frappe/desk/doctype/document_template/document_template.py
++++ b/frappe/desk/doctype/document_template/document_template.py
+@@ -1,7 +1,7 @@
+ # Copyright (c) 2026, Frappe Technologies and contributors
+ # For license information, please see license.txt
+ 
+-import orjson
++import meteorjson as orjson
+ 
+ import frappe
+ from frappe import _
+--- a/frappe/flow/tests/test_safe_exec.py
++++ b/frappe/flow/tests/test_safe_exec.py
+@@ -3,7 +3,7 @@
+ 
+ from unittest.mock import patch
+ 
+-import orjson
++import meteorjson as orjson
+ 
+ import frappe
+ from frappe.flow.utils.safe_exec import get_flow_safe_globals, safe_exec
+--- a/frappe/mcp/transport.py
++++ b/frappe/mcp/transport.py
+@@ -8,7 +8,7 @@
+ from dataclasses import dataclass
+ from typing import Any
+ 
+-import orjson
++import meteorjson as orjson
+ from werkzeug.wrappers import Request, Response
+ 
+ import frappe
+--- a/frappe/modules/import_file.py
++++ b/frappe/modules/import_file.py
+@@ -3,7 +3,7 @@
+ import hashlib
+ import os
+ 
+-import orjson
++import meteorjson as orjson
+ 
+ import frappe
+ from frappe.model.document import get_controller
+--- a/frappe/utils/__init__.py
++++ b/frappe/utils/__init__.py
+@@ -24,7 +24,7 @@
+ from email.utils import formataddr, getaddresses, parseaddr
+ from typing import TYPE_CHECKING, Any, Generic, TypeAlias, TypedDict
+ 
+-import orjson
++import meteorjson as orjson
+ 
+ from frappe.deprecation_dumpster import (
+ 	get_gravatar,
+--- a/frappe/utils/data.py
++++ b/frappe/utils/data.py
+@@ -20,7 +20,7 @@
+ from urllib.parse import parse_qsl, quote, urlencode, urljoin, urlparse, urlunparse
+ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+ 
+-import orjson
++import meteorjson as orjson
+ from dateutil import parser
+ from dateutil.parser import ParserError
+ from dateutil.relativedelta import relativedelta
+--- a/frappe/utils/response.py
++++ b/frappe/utils/response.py
+@@ -14,7 +14,7 @@
+ from urllib.parse import quote
+ from uuid import UUID
+ 
+-import orjson
++import meteorjson as orjson
+ import werkzeug.utils
+ from werkzeug.exceptions import Forbidden, NotFound
+ from werkzeug.local import LocalProxy
+--- a/frappe/utils/safe_exec.py
++++ b/frappe/utils/safe_exec.py
+@@ -12,7 +12,7 @@
+ from types import FunctionType, MethodType, ModuleType
+ from typing import TYPE_CHECKING, Any
+ 
+-import orjson
++import meteorjson as orjson
+ import RestrictedPython.Guards
+ from RestrictedPython import PrintCollector, compile_restricted, safe_globals
+ from RestrictedPython.transformer import RestrictingNodeTransformer
+--- a/frappe/utils/telemetry/pulse/queue.py
++++ b/frappe/utils/telemetry/pulse/queue.py
+@@ -1,7 +1,7 @@
+ import time
+ from contextlib import suppress
+ 
+-from orjson import JSONDecodeError
++from meteorjson import JSONDecodeError
+ 
+ import frappe
+ 
+--- a/frappe/website/path_resolver.py
++++ b/frappe/website/path_resolver.py
+@@ -2,7 +2,7 @@
+ import re
+ from functools import lru_cache
+ 
+-import orjson
++import meteorjson as orjson
+ import werkzeug.routing.exceptions
+ from werkzeug.routing import Map, Rule
+ 
+--- a/pyproject.toml
++++ b/pyproject.toml
+@@ -52,7 +52,7 @@
+     "oauthlib~=4.0.0",
+     "openpyxl~=3.1.5",
+     "xlsxwriter~=3.2.9",
+-    "orjson~=3.13.0",
++    "meteorjson==3.13.0",
+     "passlib~=1.7.4",
+     "phonenumbers~=9.0.41",
+     "premailer~=3.10.0",
