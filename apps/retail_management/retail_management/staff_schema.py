@@ -27,6 +27,8 @@ def install():
 	install_returns()
 	install_finance()
 	install_excel()
+	frappe.db.add_index("POS Opening Entry", ["pos_profile", "docstatus", "status"],
+		index_name="retail_opening_profile_status")
 
 
 def after_install():

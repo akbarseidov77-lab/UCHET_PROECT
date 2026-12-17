@@ -90,16 +90,18 @@ def _scope(lock=False):
 	profiles = frappe.get_all("POS Profile", filters={"name": ["in", assignments], "disabled": 0}, pluck="name")
 	if len(profiles) != 1:
 		_fail("forbidden", "Кассиру должна быть назначена одна действующая касса.", 403)
-	profile = frappe.get_doc("POS Profile", profiles[0])
+	profile_name = profiles[0]
+	if lock:
+		selected_warehouse = frappe.db.get_value("POS Profile", profile_name, "warehouse")
+		if not selected_warehouse:
+			_fail("configuration", "Касса не настроена для проведения продаж.", 409)
+		frappe.db.get_value("Warehouse", selected_warehouse, "name", for_update=True)
+	profile = frappe.get_doc("POS Profile", profile_name, for_update=lock)
+	if lock and (profile.warehouse != selected_warehouse or profile.disabled or not profile.update_stock):
+		_fail("configuration", "Назначение кассы изменилось. Повторите запрос.", 409)
 	if not all((profile.company, profile.warehouse, profile.cost_center, profile.customer,
 		profile.selling_price_list, profile.currency, profile.update_stock)):
 		_fail("configuration", "Касса не настроена для проведения продаж.", 409)
-	if lock:
-		selected_warehouse = profile.warehouse
-		frappe.db.get_value("Warehouse", selected_warehouse, "name", for_update=True)
-		profile = frappe.get_doc("POS Profile", profiles[0], for_update=True)
-		if profile.warehouse != selected_warehouse or profile.disabled or not profile.update_stock:
-			_fail("configuration", "Назначение кассы изменилось. Повторите запрос.", 409)
 	warehouse = frappe.db.get_value("Warehouse", profile.warehouse, ["company", "is_group", "disabled"],
 		as_dict=True)
 	center = frappe.db.get_value("Cost Center", profile.cost_center, ["company", "is_group", "disabled"],
@@ -368,7 +370,7 @@ def _post_invoice(doc, payment):
 	doc.flags.keep_user_and_timestamp = True
 	doc.flags.retail_discount = bool(doc.retail_discount_request)
 	with _posting_permissions():
-		_prepare_invoice(doc)
+		# Checkout has already populated the native defaults and calculated the approved totals.
 		selected = next((row for row in doc.payments if row.mode_of_payment == payment), None)
 		if selected is None:
 			_fail("configuration", "Способ оплаты не настроен для проведения.", 409)

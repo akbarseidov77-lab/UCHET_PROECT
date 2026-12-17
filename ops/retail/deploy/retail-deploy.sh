@@ -49,9 +49,19 @@ print(json.dumps({"services": {name: {"image": images[info["image"]], "pull_poli
     for name, info in services.items()}}, indent=2))
 ' "${aliases[@]}" > "$package_dir/offline.compose.json"
         portable_images=("${aliases[@]#*=}")
+        docker image inspect --format '{"id":{{json .Id}},"repo_digests":{{json .RepoDigests}}}' \
+            "${images[@]}" | python3 -c '
+import json, sys
+revision, *aliases = sys.argv[1:]
+images = {}
+for alias, image in zip(aliases, sys.stdin, strict=True):
+    reference, local_tag = alias.split("=", 1)
+    images[reference] = {**json.loads(image), "local_tag": local_tag}
+print(json.dumps({"source_revision": revision, "images": images}, indent=2))
+' "$revision" "${aliases[@]}" > "$package_dir/RELEASE-MANIFEST.json"
         docker save "${portable_images[@]}" | gzip -1 > "$package_dir/images.tar.gz"
-        git -C "$project_dir" archive --format=tar.gz HEAD > "$package_dir/source.tar.gz"
-        (cd "$package_dir" && sha256sum images.tar.gz source.tar.gz offline.compose.json > SHA256SUMS)
+        git -C "$project_dir" archive --format=tar.gz "$revision" > "$package_dir/source.tar.gz"
+        (cd "$package_dir" && sha256sum images.tar.gz source.tar.gz offline.compose.json RELEASE-MANIFEST.json > SHA256SUMS)
         ;;
     init|init-synthetic)
         "${compose[@]}" up -d --wait db cache queue
