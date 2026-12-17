@@ -1,0 +1,9 @@
+{
+  "source_revision": "8cf26620318cc986434c2cbed94e0b687e748411",
+  "image_id": "sha256:afd81586768ff4e21de29c3c565cd53da1b766405aefc5910cce16e4573540a0",
+  "source_file_sha256": "b8cd788b64b00f3be6b401ec3f4f940c7938ae2ec14e26c674d136068513b2c4",
+  "runtime_python_libraries": [
+    "opt/retail/env/lib/python3.14/site-packages/meteorjson/__init__.py"
+  ],
+  "archive_sha256_verified": true
+}

@@ -1,0 +1,24 @@
+{
+  "source_revision": "8cf26620318cc986434c2cbed94e0b687e748411",
+  "images": {
+    "mariadb:11.8.9@sha256:e1d5495f445654134f226f55a41ce0da227116f6f27f283101f405c794d841fc": {
+      "id": "sha256:10257c00055f1f6a244dc170e19d54b13b3bfc293b93c25716707715b70e3416",
+      "repo_digests": [
+        "mariadb@sha256:e1d5495f445654134f226f55a41ce0da227116f6f27f283101f405c794d841fc"
+      ],
+      "local_tag": "uchet-offline/image:10257c00055f1f6a244dc170e19d54b13b3bfc293b93c25716707715b70e3416"
+    },
+    "redis:8.0.6@sha256:ae471bdc20de180beed36e347d170ec0bdf8faa327959ea1f24692f22b05b955": {
+      "id": "sha256:994adeefa38bc359cbefd77d5f8c627127be0956aede064efec828f35c60e942",
+      "repo_digests": [
+        "redis@sha256:ae471bdc20de180beed36e347d170ec0bdf8faa327959ea1f24692f22b05b955"
+      ],
+      "local_tag": "uchet-offline/image:994adeefa38bc359cbefd77d5f8c627127be0956aede064efec828f35c60e942"
+    },
+    "uchet-retail:stage151-final": {
+      "id": "sha256:afd81586768ff4e21de29c3c565cd53da1b766405aefc5910cce16e4573540a0",
+      "repo_digests": [],
+      "local_tag": "uchet-offline/image:afd81586768ff4e21de29c3c565cd53da1b766405aefc5910cce16e4573540a0"
+    }
+  }
+}
