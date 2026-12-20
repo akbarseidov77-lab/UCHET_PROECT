@@ -17,9 +17,14 @@
 		<button>Найти товары</button>
 	</form>
 	<div class="catalog-actions">
-		<label>Вид печати <select id="labels-kind"><option value="label">Этикетки</option><option value="price">Ценники</option></select></label>
+		<label>Вид печати <select id="labels-kind"><option value="label">Линейная этикетка</option>
+			<option value="matrix">Data Matrix + Code 128 · внутренний учёт</option>
+			<option value="marked" hidden>Data Matrix · маркировка</option>
+			<option value="plain_price">Обычный ценник</option><option value="price">Ценник со штрихкодом</option></select></label>
 		<button type="button" id="labels-prepare">Подготовить выбранные</button>
 		<button type="button" id="labels-receipt" hidden>Подготовить всё поступление</button>
+		<button type="button" id="labels-bulk">Печать по остатку</button>
+		<button type="button" id="labels-import" hidden>Импорт кодов маркировки</button>
 		<button type="button" id="labels-generate">Массовая генерация</button>
 		<button type="button" id="labels-history">Журнал заданий</button>
 	</div>
@@ -29,7 +34,7 @@
 		<form class="staff-fields" id="labels-style">
 			<label>Формат<select name="template">
 				<option value="40x30">40 × 30 мм</option><option value="58x40">58 × 40 мм</option>
-				<option value="50x30">50 × 30 мм</option><option value="a4">A4 · 58 × 40 мм</option>
+				<option value="58x60">58 × 60 мм</option><option value="50x30">50 × 30 мм</option><option value="a4">A4 · 58 × 40 мм</option>
 				<option value="custom">Пользовательский</option>
 			</select></label>
 			<label data-custom>Ширина, мм<input name="width" type="number" min="30" max="160" step="0.1" required></label>
@@ -50,6 +55,10 @@
 			<label><input name="show_price" type="checkbox"> Розничная цена на этикетке</label>
 			<button>Сохранить настройки печати</button>
 		</form>
+		<div class="catalog-actions" id="labels-artwork" hidden>
+			<button type="button" id="labels-shop-logo">Загрузить логотип магазина</button>
+			<button type="button" id="labels-mark-logo">Загрузить эмблему «Честный знак»</button>
+		</div>
 		<label>Суффикс USB-сканера на этом рабочем месте<select id="labels-suffix">
 			<option value="Enter">Enter</option><option value="Tab">Tab или Enter</option>
 		</select></label>
@@ -62,6 +71,7 @@
 </section>
 <dialog id="labels-dialog" aria-labelledby="labels-dialog-title">
 	<h2 id="labels-dialog-title"></h2>
+	<p id="labels-dialog-error" role="alert" hidden></p>
 	<div id="labels-dialog-body"></div>
 	<div id="labels-dialog-actions" class="catalog-actions"></div>
 </dialog>

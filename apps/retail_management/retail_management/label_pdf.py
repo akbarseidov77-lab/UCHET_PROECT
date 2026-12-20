@@ -8,17 +8,18 @@ from xml.etree import ElementTree as xml
 
 import barcode
 from barcode.charsets.ean import CODES
+from reportlab.lib.units import mm
 from reportlab.lib.utils import ImageReader, simpleSplit
 from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.pdfgen.canvas import Canvas
-from reportlab.lib.units import mm
 
 from retail_management.barcodes import valid_code
 from retail_management.cashier import _fail
 
 FONT = "RetailLabelSans"
-TEMPLATES = {"40x30": (40, 30), "58x40": (58, 40), "50x30": (50, 30), "a4": (58, 40), "custom": None}
+BOLD = "RetailLabelSansBold"
+TEMPLATES = {"40x30": (40, 30), "58x40": (58, 40), "58x60": (58, 60), "50x30": (50, 30), "a4": (58, 40), "custom": None}
 ENCODERS = {"Code 128": "code128", "EAN-13": "ean13", "EAN-8": "ean8", "UPC-A": "upca"}
 QUIET = {"Code 128": (10, 10), "EAN-13": (11, 7), "EAN-8": (7, 7), "UPC-A": (9, 9), "UPC-E": (9, 7)}
 UPCE_PARITY = (0x38, 0x34, 0x32, 0x31, 0x2C, 0x26, 0x23, 0x2A, 0x29, 0x25)
@@ -30,6 +31,8 @@ def _font():
 		if not source.is_file():
 			_fail("missing_font", "Установите DejaVu Sans на сервере печати.", 409)
 		pdfmetrics.registerFont(TTFont(FONT, source.as_posix()))
+	if BOLD not in pdfmetrics.getRegisteredFontNames():
+		pdfmetrics.registerFont(TTFont(BOLD, "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"))
 
 
 def bars(code, fmt):
@@ -148,6 +151,140 @@ def _label(pdf, x, y, width, height, line, snapshot):
 		left += span
 
 
+def _caption(pdf, text, x, top, width, *, size, font=FONT, limit=1):
+	lines = simpleSplit(" ".join(text.split()), font, size, width)
+	pdf.setFont(font, size)
+	for index, line in enumerate(lines[:limit]):
+		if (index == limit - 1 and len(lines) > limit) or pdfmetrics.stringWidth(line, font, size) > width:
+			while line and pdfmetrics.stringWidth(line + "…", font, size) > width:
+				line = line[:-1]
+			line = line.rstrip() + "…"
+		top -= size
+		pdf.drawString(x, top, line)
+		top -= 1
+	return top
+
+
+def _matrix(pdf, raster, left, bottom, step):
+	for row in range(raster.height):
+		x = left
+		baseline = bottom + (raster.height - row - 1) * step
+		for dark, run in groupby(raster.getpixel((col, row)) < 128 for col in range(raster.width)):
+			width = len(list(run)) * step
+			if dark:
+				pdf.rect(x, baseline, width, step, stroke=0, fill=1)
+			x += width
+
+
+def _emblem(pdf, logo, x, y, w, h):
+	if logo:
+		pdf.drawImage(ImageReader(BytesIO(base64.b64decode(logo))), x, y, width=w, height=h,
+			preserveAspectRatio=True, mask="auto")
+	else:
+		pdf.setFont(BOLD, 7)
+		pdf.drawString(x, y + h / 3, "UCHET")
+
+
+def _advanced_label(pdf, x, y, width, height, line, snapshot):
+	from retail_management.label_codes import symbol
+
+	settings, kind = snapshot["settings"], snapshot["kind"]
+	margin = max(1.1, settings["margin"]) * mm
+	left, right = x + margin, x + width - margin
+	bottom, top = y + margin, y + height - margin
+	area = right - left
+	narrow = width < 45 * mm
+	heading = min(settings["text_size"] + 2, 9 if narrow else 12)
+	top = _caption(pdf, line["name"], left, top, area, font=BOLD, size=heading, limit=2)
+	text_size = min(settings["text_size"], 6 if narrow else 8)
+	store = snapshot.get("store_name") or snapshot["brand"]
+	if settings["show_store"]:
+		top = _caption(pdf, store, left, top, area, size=text_size)
+	if kind == "plain_price":
+		for caption in ("Артикул " + line["sku"], " / ".join(part for part in (line["size"], line["color"]) if part)):
+			top = _caption(pdf, caption, left, top, area, size=text_size)
+		price_size = min(16, max(10, text_size + 6))
+		if top - price_size < bottom:
+			_fail("label_size", "Ценник не помещается. Выберите размер побольше.")
+		_caption(pdf, _cash_text(line["price"], snapshot["currency"]), left, top, area, size=price_size, font=BOLD)
+		return
+
+	bits, _ = bars(line["code"], "Code 128")
+	# Two dots at 203 dpi or three at 300 dpi, including full Code 128 quiet zones.
+	module = 0.255 * mm
+	linear_w = len(bits) * module
+	if linear_w > area or pdfmetrics.stringWidth(line["code"], FONT, 6) > area:
+		_fail("label_size", f"Линейный код {line['sku']} не помещается. Выберите более широкую этикетку.")
+	bar_h = (5.0 if narrow else 6.5) * mm
+	bar_bottom = bottom + 7
+	band_top = bar_bottom + bar_h
+	emblem_w, emblem_h = (8 if narrow else 11) * mm, (3 if narrow else 5) * mm
+	separate_emblem = area - linear_w < emblem_w + mm
+	emblem_y = band_top + 0.4 * mm if separate_emblem else bottom
+	matrix_min_y = emblem_y + emblem_h + 0.3 * mm if separate_emblem else band_top + 0.5 * mm
+
+	official = kind == "marked"
+	raw = base64.b64decode(line["marked_payload"]) if official else line["matrix"].encode("ascii")
+	raster = symbol(raw, official=official)
+	module_count = raster.width + 4  # Two blank modules on all sides.
+	matrix_limit = min(area * (0.49 if official else 0.41), top - matrix_min_y)
+	matrix_step = min(0.6 * mm, matrix_limit / module_count)
+	if matrix_step < 0.376 * mm:
+		_fail("label_size", "Квадратный код не помещается с полями. Выберите этикетку большего размера.")
+	matrix_size = module_count * matrix_step
+	matrix_y = top - matrix_size
+	_matrix(pdf, raster, left + 2 * matrix_step, matrix_y + 2 * matrix_step, matrix_step)
+
+	detail_x = left + matrix_size + 0.5 * mm
+	detail_width = right - detail_x
+	captions = []
+	if settings["show_attributes"]:
+		if line["size"]:
+			captions.append(("Размер " + line["size"], 1))
+		if line["color"]:
+			captions.append(("Цвет " + line["color"], 1))
+	if settings["show_sku"]:
+		sku = "Артикул " + line["sku"]
+		if pdfmetrics.stringWidth(sku, FONT, text_size) > detail_width:
+			sku = line["sku"]
+		if pdfmetrics.stringWidth(sku, FONT, text_size) > detail_width:
+			_fail("label_size", f"Артикул {sku} не помещается. Выберите этикетку побольше или уменьшите шрифт.")
+		captions.append((sku, 1))
+	if settings["show_price"]:
+		captions.append((_cash_text(line["price"], snapshot["currency"]), 1))
+	detail_top = top
+	for caption, length in captions:
+		detail_top = _caption(pdf, caption, detail_x, detail_top, detail_width, size=text_size, limit=length)
+	if detail_top < band_top + 0.25 * mm:
+		_fail("label_size", "Поля товара не помещаются. Уменьшите шрифт или выберите этикетку побольше.")
+
+	_emblem(pdf, snapshot.get("logo"), left, emblem_y, emblem_w, emblem_h)
+	bar_x = right - linear_w
+	pdf.setFont(FONT, 6)
+	pdf.drawCentredString(right - linear_w / 2, bottom, line["code"])
+	for dark, run in groupby(bits):
+		span = len(list(run)) * module
+		if dark == "1":
+			pdf.rect(bar_x, bar_bottom, span, bar_h, stroke=0, fill=1)
+		bar_x += span
+
+
+def _draw(pdf, x, y, width, height, line, snapshot):
+	if snapshot["kind"] in ("matrix", "marked", "plain_price"):
+		_advanced_label(pdf, x, y, width, height, line, snapshot)
+	else:
+		_label(pdf, x, y, width, height, line, snapshot)
+
+
+def validate_layout(snapshot):
+	_font()
+	_, _, width, height, _, _, _, _ = _geometry(snapshot["settings"])
+	check = _Preview(width, height, snapshot.get("logo"))
+	for line in snapshot["rows"]:
+		_draw(check, 0, 0, width, height, line, snapshot)
+		check.svg.clear()
+
+
 def _positions(snapshot):
 	pw, ph, w, h, margin, gap, cols, rows = _geometry(snapshot["settings"])
 	capacity = cols * rows
@@ -166,13 +303,13 @@ def render(snapshot):
 	size = _geometry(snapshot["settings"])[:2]
 	buffer = BytesIO()
 	pdf = Canvas(buffer, pagesize=size, invariant=True, pageCompression=1)
-	pdf.setTitle("Розничные этикетки" if snapshot["kind"] == "label" else "Розничные ценники")
+	pdf.setTitle("Розничные этикетки" if snapshot["kind"] in ("label", "matrix", "marked") else "Розничные ценники")
 	prev_page = 0
 	for page, x, y, w, h, line in _positions(snapshot):
 		if page != prev_page:
 			pdf.showPage()
 			prev_page = page
-		_label(pdf, x, y, w, h, line, snapshot)
+		_draw(pdf, x, y, w, h, line, snapshot)
 	pdf.save()
 	return buffer.getvalue()
 
@@ -191,10 +328,15 @@ class _Preview:
 
 	def setFont(self, name, size):
 		self.font_size = size
+		self.weight = "bold" if name == BOLD else "normal"
 
 	def drawCentredString(self, x, y, text):
 		xml.SubElement(self.svg, "text", {"x": str(x), "y": str(self.height - y),
 			"font-size": str(self.font_size), "text-anchor": "middle"}).text = text
+
+	def drawString(self, x, y, text):
+		xml.SubElement(self.svg, "text", {"x": str(x), "y": str(self.height - y),
+			"font-size": str(self.font_size), "font-weight": self.weight}).text = text
 
 	def rect(self, x, y, width, height, **kwargs):
 		xml.SubElement(self.svg, "rect", x=str(x), y=str(self.height - y - height),
@@ -212,5 +354,5 @@ def render_preview(snapshot):
 	for page, x, y, w, h, line in _positions(snapshot):
 		if page:
 			break
-		_label(preview, x, y, w, h, line, snapshot)
+		_draw(preview, x, y, w, h, line, snapshot)
 	return xml.tostring(preview.svg, encoding="utf-8")

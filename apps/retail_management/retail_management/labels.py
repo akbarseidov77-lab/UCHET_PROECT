@@ -7,11 +7,12 @@ from io import BytesIO
 import frappe
 from PIL import Image, UnidentifiedImageError
 
-from retail_management import barcodes, catalog
+from retail_management import barcodes, catalog, label_codes
 from retail_management.barcode_schema import INTERNAL
 from retail_management.cashier import _endpoint, _fail, _fields, _text
 from retail_management.inventory_views import _page, _products
-from retail_management.label_pdf import TEMPLATES, render, render_preview
+from retail_management.label_pdf import TEMPLATES, render, render_preview, validate_layout
+from retail_management.localization import OWNER_ROLE
 from retail_management.purchases import _id, _previous, _previous_returns, _qty, _remember, _store
 from retail_management.store_model import STORE
 from retail_management.stores import _retail_prices
@@ -20,8 +21,10 @@ JOB = "Retail Label Job"
 SETTINGS = "Retail Label Settings"
 PAGE = 40
 MAX_COPIES = 500
+MAX_BATCH = 5000
+KINDS = ("label", "price", "matrix", "marked", "plain_price")
 DEFAULTS = {
-	"template": "40x30", "width": 40, "height": 30, "orientation": "landscape", "margin": 1,
+	"template": "58x40", "width": 58, "height": 40, "orientation": "landscape", "margin": 1,
 	"sheet_margin": 8, "gap": 2, "text_size": 8, "show_store": False, "show_logo": False,
 	"show_attributes": True, "show_sku": True, "show_price": True, "position": "bottom", "brand": "",
 }
@@ -39,7 +42,7 @@ def _settings(value):
 		number = value[field]
 		if type(number) not in (float, int) or not low <= number <= high:
 			_fail("invalid_template", "Проверьте границы размеров, полей, интервалов и шрифта.")
-	if any(type(value[key]) is not bool for key in DEFAULTS if key.startswith("show_")):
+	if any(not isinstance(value[key], bool) for key in DEFAULTS if key.startswith("show_")):
 		_fail("invalid_template", "Выберите поля, которые печатаются на этикетке.")
 	if value["brand"] != "":
 		_text(value["brand"], 100)
@@ -56,7 +59,8 @@ def options(**fields):
 		"stores": frappe.get_all(STORE, filters={"company": company}, fields=["name", "store_name", "active"],
 			order_by="store_name"),
 		"settings": json.loads(frappe.db.get_value(SETTINGS, company, "settings_json") or json.dumps(DEFAULTS)),
-		"currency": frappe.db.get_value("Company", company, "default_currency"), "max_copies": MAX_COPIES}
+		"currency": frappe.db.get_value("Company", company, "default_currency"), "max_copies": MAX_COPIES,
+		"can_mark": OWNER_ROLE in frappe.get_roles()}
 
 
 @_endpoint("POST", retry=True)
@@ -146,6 +150,7 @@ def items(**fields):
 	rows = catalog._enrich(result[:PAGE], [], None)
 	prices, currency = _price_data(company, point, rows)
 	registered = barcodes.grouped([row.name for row in rows])
+	stock = _stock_copies(point, [row.name for row in rows]) if point and not lines else {}
 	for row in rows:
 		row.codes = registered[row.name]
 		row.preferred = barcodes.preferred(row.codes)
@@ -154,6 +159,9 @@ def items(**fields):
 			row.received, row.returned = info["qty"], info["returned"]
 			net = max(0, info["qty"] - info["returned"])
 			row.default_copies = int(net) if net == int(net) else None
+		elif point:
+			qty = stock.get(row.name, 0)
+			row.default_copies = int(qty) if qty == int(qty) else None
 	return {"rows": rows, "page": page, "next": len(result) > PAGE, "currency": currency,
 		"store": point.name if point else None,
 		"receipt_copies": sum(max(0, row["qty"] - row["returned"]) for row in lines.values()) if lines else None}
@@ -182,7 +190,7 @@ def _logo(company):
 		_fail("invalid_logo", "Выберите растровый логотип организации до 2 МБ и 4 Мп.", 409)
 
 
-def _print_lines(company, point, items, receipt_lines):
+def _print_lines(company, point, items, receipt_lines, kind="label"):
 	if not isinstance(items, list) or not 1 <= len(items) <= MAX_COPIES:
 		_fail("invalid_selection", "Выберите позиции для печати.")
 	selections = {}
@@ -200,21 +208,26 @@ def _print_lines(company, point, items, receipt_lines):
 	if len(rows) != len(selections):
 		_fail("invalid_selection", "Некоторые товары недоступны.")
 	prices, currency = _price_data(company, point, rows)
-	attributes = catalog._attributes(selections)
+	attributes = catalog._attributes(list(selections))
 	codes = barcodes.grouped(selections)
 	products = {row.name: row for row in rows}
 	lines = []
 	for sku, (copies, value) in selections.items():
 		actual = (next((row for row in codes[sku] if row["code"] == value), None)
 			if value else barcodes.preferred(codes[sku]))
-		if not actual or not actual["format"]:
+		if kind in ("matrix", "marked") and not value:
+			actual = next((row for row in codes[sku] if row["internal"]), actual)
+		if kind != "plain_price" and (not actual or not actual["format"]):
 			_fail("missing_code", f"Для {sku} назначьте пригодный для печати штрихкод.", 409)
+		if kind in ("matrix", "marked") and not barcodes.valid_code(actual["code"], "Code 128"):
+			_fail("linear", f"Выберите для {sku} код, пригодный для Code 128.", 409)
 		if not receipt_lines and (products[sku].disabled or products[sku].get(catalog.ARCHIVED)):
 			_fail("archived", f"Артикул {sku} в архиве. Используйте его задание повторной печати.", 409)
 		size, color = (next((attributes[sku][alias] for alias in names if alias in attributes[sku]), None)
 			for names in catalog.ALIASES)
 		lines.append({"sku": sku, "name": products[sku].item_name, "size": size, "color": color,
-			"price": prices.get(sku), "copies": copies, "code": actual["code"], "format": actual["format"]})
+			"price": prices.get(sku), "copies": copies, "code": actual["code"] if actual and kind != "plain_price" else None,
+			"format": "Code 128" if kind in ("matrix", "marked") else actual["format"] if actual else None})
 	return lines, currency
 
 
@@ -229,17 +242,109 @@ def _receipt_defaults(info):
 	return rows
 
 
+def _stock_copies(point, skus):
+	if not skus:
+		return {}
+	return dict(frappe.get_all("Bin", filters={"warehouse": point.warehouse, "item_code": ["in", sorted(set(skus))]},
+		fields=["item_code", "actual_qty"], as_list=True))
+
+
+def _bulk(point, selection):
+	if not point or not isinstance(selection, dict) or set(selection) != {"scope", "value"}:
+		_fail("bulk", "Для массовой печати выберите торговую точку и область.")
+	scope = _text(selection["scope"])
+	if scope not in ("model", "category", "stock"):
+		_fail("bulk", "Выберите модель, категорию или остаток точки.")
+	filters = {} if scope == "stock" else {scope: _text(selection["value"])}
+	query, item = _products(filters, active=True)
+	bin_doc = frappe.qb.DocType("Bin")
+	rows = (query.join(bin_doc).on(bin_doc.item_code == item.name)
+		.where((bin_doc.warehouse == point.warehouse) & (bin_doc.actual_qty > 0))
+		.select(item.name, bin_doc.actual_qty).orderby(item.name).limit(MAX_BATCH + 1).run())
+	if any(qty != int(qty) for _, qty in rows):
+		_fail("fractional_stock", "В отборе есть дробные остатки. Укажите целый тираж по позициям.")
+	return [{"sku": sku, "copies": int(qty), "code": ""} for sku, qty in rows]
+
+
+def _split(items):
+	if not items:
+		_fail("empty", "В отборе нет экземпляров для печати.")
+	if sum(row["copies"] for row in items) > MAX_BATCH:
+		_fail("print_limit", f"Сократите отбор до {MAX_BATCH} экземпляров за один запуск.")
+	groups, current, available = [], [], MAX_COPIES
+	for item in items:
+		remaining = item["copies"]
+		while remaining:
+			take = min(available, remaining)
+			current.append({**item, "copies": take})
+			remaining -= take
+			available -= take
+			if available == 0:
+				groups.append(current)
+				current, available = [], MAX_COPIES
+	if current:
+		groups.append(current)
+	return groups
+
+
+def _marked(company, point, selected, receipt, receipt_lines):
+	if (not isinstance(selected, list) or not 1 <= len(selected) <= MAX_COPIES
+		or any(not isinstance(key, str) or len(key) != 64 for key in selected)
+		or len(set(selected)) != len(selected)):
+		_fail("units", "Выберите до 500 разных экземпляров.")
+	filters = {"name": ["in", selected], "company": company, "store": point.name}
+	if receipt:
+		filters["receipt"] = receipt
+	units = {row.name: row for row in frappe.get_all(label_codes.UNIT, filters=filters,
+		fields=["name", "sku", "payload", "gtin", "serial"])}
+	if len(units) != len(selected):
+		_fail("units", "Один или несколько экземпляров недоступны в выбранной точке или поступлении.", 403)
+	skus = sorted({row.sku for row in units.values()})
+	lines, currency = _print_lines(company, point, [{"sku": sku, "copies": 1, "code": ""} for sku in skus],
+		receipt_lines, "marked")
+	products = {row["sku"]: row for row in lines}
+	rows = []
+	for key in selected:
+		unit = units[key]
+		rows.append({**products[unit.sku], "unit": key, "gtin": unit.gtin, "serial": unit.serial,
+			"marked_payload": unit.payload})
+	return rows, currency
+
+
+def _job_logo(company, kind, settings):
+	if kind == "marked":
+		logo = frappe.db.get_value(label_codes.ARTWORK, company, "mark_logo")
+		if not logo:
+			_fail("logo", "Владелец должен загрузить утверждённую эмблему маркировки.")
+		return logo
+	if kind == "matrix":
+		return frappe.db.get_value(label_codes.ARTWORK, company, "shop_logo") or (
+			_logo(company) if settings["show_logo"] else None
+		)
+	return _logo(company) if settings["show_logo"] else None
+
+
+def _save_job(company, receipt, snapshot):
+	doc = frappe.get_doc({"doctype": JOB, "company": company, "receipt": receipt or None,
+		"kind": snapshot["kind"], "template_name": snapshot["settings"]["template"],
+		"copies": sum(row["copies"] for row in snapshot["rows"]), "snapshot": json.dumps(snapshot)})
+	return doc.insert(ignore_permissions=True)
+
+
 def _job(company, value):
 	row = frappe.db.get_value(JOB, {"name": _text(value), "company": company},
-		["name", "receipt", "owner", "creation", "copies", "snapshot"], as_dict=True)
+		["name", "receipt", "owner", "creation", "copies", "snapshot", "kind"], as_dict=True)
 	if not row:
 		_fail("forbidden", "Задание печати недоступно.", 403)
+	if row.kind == "marked":
+		label_codes.owner(company)
 	return row
 
 
 @_endpoint("POST", retry=True)
 def prepare(**fields):
-	_fields(fields, ("company", "store", "kind", "receipt", "items", "settings", "key"))
+	optional = tuple(field for field in ("bulk", "units") if field in fields)
+	_fields(fields, ("company", "store", "kind", "receipt", "items", "settings", "key", *optional))
 	company = barcodes.company(fields["company"])
 	identity = _id(company, fields["key"], "prepare", {key: value for key, value in fields.items() if key != "key"},
 		namespace="barcode")
@@ -247,7 +352,7 @@ def prepare(**fields):
 		return prior
 	point = _point(company, fields["store"])
 	kind = _text(fields["kind"])
-	if kind not in ("label", "price"):
+	if kind not in KINDS:
 		_fail("invalid_template", "Выберите этикетку или ценник.")
 	value = _settings(fields["settings"])
 	receipt_lines = None
@@ -258,19 +363,52 @@ def prepare(**fields):
 		point = original
 		receipt_lines = _receipt_lines(receipt)
 	selected = fields["items"]
-	if selected == [] and receipt_lines:
-		selected = _receipt_defaults(receipt_lines)
-	rows, currency = _print_lines(company, point, selected, receipt_lines)
-	branding = value["brand"] or (frappe.db.get_value(STORE, point.name, "store_name") if point else company)
-	snapshot = {"rows": rows, "kind": kind, "settings": value, "currency": currency, "brand": branding,
-		"logo": _logo(company) if value["show_logo"] else None}
-	render(snapshot)
-	doc = frappe.get_doc({"doctype": JOB, "company": company, "receipt": fields["receipt"] or None,
-		"kind": kind, "template_name": value["template"], "copies": sum(row["copies"] for row in rows),
-		"snapshot": json.dumps(snapshot)})
-	doc.insert(ignore_permissions=True)
-	return _remember(identity, {"job": doc.name, "copies": doc.copies,
-		"unpriced": sum(row["copies"] for row in rows if row["price"] is None)})
+	if not isinstance(selected, list):
+		_fail("invalid_selection", "Выберите позиции для печати.")
+	if kind == "marked":
+		label_codes.owner(company)
+		if selected or "bulk" in fields or not point:
+			_fail("units", "Укажите точку и конкретные экземпляры.")
+		rows, currency = _marked(company, point, fields.get("units"), fields["receipt"], receipt_lines)
+		batches = [rows]
+	elif "units" in fields:
+		_fail("units", "Выберите формат маркировки для печати экземпляров.")
+	else:
+		if "bulk" in fields:
+			if selected or receipt_lines is not None:
+				_fail("bulk", "Выберите одну область массовой печати.")
+			selected = _bulk(point, fields["bulk"])
+		elif selected == [] and receipt_lines:
+			selected = _receipt_defaults(receipt_lines)
+		packs = _split(selected) if "bulk" in fields or (not fields["items"] and receipt_lines) else [selected]
+		batches = []
+		for pack in packs:
+			rows, currency = _print_lines(company, point, pack, receipt_lines, kind)
+			batches.append(rows)
+		if kind == "matrix":
+			matrix = label_codes.aliases(row["sku"] for group in batches for row in group)
+			for group in batches:
+				for row in group:
+					row["matrix"] = matrix[row["sku"]]
+	store_name = frappe.db.get_value(STORE, point.name, "store_name") if point else None
+	branding = value["brand"] or store_name or company
+	logo = _job_logo(company, kind, value)
+	jobs, copies, unpriced = [], 0, 0
+	for rows in batches:
+		snapshot = {"rows": rows, "kind": kind, "settings": value, "currency": currency,
+			"brand": branding, "logo": logo}
+		if kind in ("matrix", "marked", "plain_price"):
+			snapshot["store_name"] = store_name
+		# Validate one print for each distinct layout before recording the full run.
+		validate_layout(snapshot)
+		doc = _save_job(company, fields["receipt"], snapshot)
+		jobs.append({"job": doc.name, "copies": doc.copies})
+		copies += doc.copies
+		unpriced += sum(row["copies"] for row in rows if row["price"] is None)
+	result = {"job": jobs[0]["job"], "copies": copies, "unpriced": unpriced}
+	if len(jobs) > 1:
+		result["jobs"] = jobs
+	return _remember(identity, result)
 
 
 @_endpoint("GET")
@@ -278,7 +416,10 @@ def history(**fields):
 	_fields(fields, ("company", "page"))
 	company = barcodes.company(fields["company"])
 	page = _page(fields["page"])
-	rows = frappe.get_all(JOB, filters={"company": company},
+	filters = {"company": company}
+	if OWNER_ROLE not in frappe.get_roles():
+		filters["kind"] = ["!=", "marked"]
+	rows = frappe.get_all(JOB, filters=filters,
 		fields=["name", "receipt", "owner", "creation", "kind", "template_name", "copies"],
 		order_by="creation desc, name desc", start=(page - 1) * PAGE, page_length=PAGE + 1)
 	return {"rows": rows[:PAGE], "next": len(rows) > PAGE}
@@ -289,6 +430,9 @@ def details(**fields):
 	_fields(fields, ("company", "job"))
 	job = _job(barcodes.company(fields["company"]), fields["job"])
 	snapshot = json.loads(job.pop("snapshot"))
+	if snapshot["kind"] == "marked":
+		for row in snapshot["rows"]:
+			row.pop("marked_payload", None)
 	return {**job, "rows": snapshot["rows"], "currency": snapshot["currency"], "kind": snapshot["kind"]}
 
 
@@ -303,22 +447,25 @@ def pdf(**fields):
 
 @_endpoint("POST", retry=True)
 def repeat_one(**fields):
-	_fields(fields, ("company", "job", "sku", "key"))
+	_fields(fields, ("company", "job", "sku", "key", *(("unit",) if "unit" in fields else ())))
 	company = barcodes.company(fields["company"])
-	identity = _id(company, fields["key"], "repeat_one", [fields["job"], fields["sku"]], namespace="barcode")
+	original = _job(company, fields["job"])
+	selection = [fields["job"], fields["sku"]]
+	if "unit" in fields:
+		selection.append(fields["unit"])
+	identity = _id(company, fields["key"], "repeat_one", selection, namespace="barcode")
 	if prior := _previous(identity):
 		return prior
-	original = _job(company, fields["job"])
 	snapshot = json.loads(original.snapshot)
 	sku = _text(fields["sku"])
-	row = next((row for row in snapshot["rows"] if row["sku"] == sku), None)
+	if snapshot["kind"] == "marked" and not fields.get("unit"):
+		_fail("units", "Выберите точный экземпляр для повторной печати.")
+	row = next((row for row in snapshot["rows"] if row["sku"] == sku and
+		row.get("unit") == fields.get("unit")), None)
 	if row is None:
 		_fail("invalid_selection", "Артикула нет в задании печати.")
 	snapshot["rows"] = [{**row, "copies": 1}]
-	doc = frappe.get_doc({"doctype": JOB, "company": company, "receipt": original.receipt,
-		"kind": snapshot["kind"], "template_name": snapshot["settings"]["template"],
-		"copies": 1, "snapshot": json.dumps(snapshot)})
-	doc.insert(ignore_permissions=True)
+	doc = _save_job(company, original.receipt, snapshot)
 	return _remember(identity, {"job": doc.name, "copies": 1})
 
 
