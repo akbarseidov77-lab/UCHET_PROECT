@@ -149,6 +149,7 @@ async function main() {
 		await shot(cashier, "recover");
 		await cashier.unroute("**/api/method/retail_management.cashier.sale", lose);
 		await cashier.reload();
+		await btn("Чек").click();
 		await dialog.getByText("Продажа проведена", { exact: true }).waitFor();
 		await dialog.getByText(/Не является фискальным кассовым чеком/).waitFor();
 		await dialog.getByText(/Получено.*5\s000.*Сдача.*400/).waitFor();
@@ -180,9 +181,10 @@ async function main() {
 			await cashier.locator("#pos-scan").fill(fifo);
 			await cashier.locator("#pos-scan").press("Enter");
 			await cashier.getByLabel("Количество " + fifo).waitFor();
-			await cashier.locator("#pos-payment").selectOption({ label: "Карта RT2" });
+			await cashier.locator("#pos-payment").selectOption({ label: "Карта" });
 			await btn("Проверить и оплатить").click();
 			await btn("Подтвердить продажу").click();
+			await btn("Чек").click();
 			await dialog.getByText("Продажа проведена", { exact: true }).waitFor();
 			await dialog.getByText(new RegExp("Итого " + String(amount)[0] + "\\s" + String(amount).slice(1))).waitFor();
 			await btn("Следующий покупатель").click();
