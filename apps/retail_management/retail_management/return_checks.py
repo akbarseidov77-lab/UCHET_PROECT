@@ -188,15 +188,14 @@ def run(replay_path):
 		balance = _bin(equal, STORES[0])
 		damaged = action("returns.create", _fields(unfit, _select(detail(unfit), equal, 1, "damaged")))
 		_ledger(damaged["credit"], -3900, -1500)
-		issue = frappe.get_doc("Stock Entry", damaged["write_off"])
-		assert issue.retail_customer_return == damaged["credit"] and issue.items[0].s_warehouse != STORES[0]
-		assert _bin(equal, issue.items[0].s_warehouse) == (0, 0)
-		assert account_net(issue.name, issue.items[0].expense_account) == 1500
+		assert not damaged["write_off"]
+		damaged_wh = frappe.get_doc("Sales Invoice", damaged["credit"]).items[0].warehouse
+		assert damaged_wh != STORES[0] and _bin(equal, damaged_wh) == (1, 1500)
 		review = action("returns.create", _fields(unfit, _select(detail(unfit), equal, 1, "review")))
 		frappe.db.rollback()
 		review_wh = frappe.get_doc("Sales Invoice", review["credit"]).items[0].warehouse
 		assert _bin(equal, review_wh) == (1, 1500) and _bin(equal, STORES[0]) == balance
-		_pass(8, "quarantine, linked material issue, one loss, review stock isolated")
+		_pass(8, "damaged and review stock isolated, no automatic write-off")
 
 		second_sale = sell([(away, 1)], client=other)
 		before = _bin(away, STORES[0])

@@ -17,6 +17,13 @@
 		<p id="pos-pending-message"></p>
 		<button id="pos-recover" type="button">Проверить результат</button>
 	</section>
+	<nav class="pos-actions pos-nav">
+		<button id="pos-sale">Продажа</button><button id="pos-return">Возвраты</button>
+		<button id="pos-exchange">Обмен</button><button id="pos-recent">История продаж</button>
+		{% if is_owner %}<a href="/retail-owner">Кабинет владельца</a>{% endif %}
+	</nav>
+	<button id="pos-retry" hidden>Проверить возврат или обмен</button>
+	<div id="pos-success" hidden></div>
 	<div class="pos-workspace">
 		<section class="pos-products">
 			<h2>Товары</h2>
@@ -32,6 +39,11 @@
 				<input id="pos-scan" autocomplete="off" maxlength="140">
 				<button id="pos-scan-add" type="button">Добавить по коду</button>
 			</div>
+			<div class="pos-actions pos-settings">
+				<label><input type="checkbox" id="pos-sound"> Звук</label>
+				<label>Конец кода <select id="pos-suffix"><option>Enter</option><option>Tab</option></select></label>
+			</div>
+			<div id="pos-last" role="status"></div>
 			<div id="pos-products" class="pos-product-list"></div>
 			<div class="pos-actions" id="pos-product-pages" hidden>
 				<button type="button" id="pos-products-prev">Назад</button>

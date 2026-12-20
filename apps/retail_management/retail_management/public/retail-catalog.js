@@ -123,7 +123,12 @@ async function catList(page = 1) {
 	const rows = catNode("catalog-results");
 	rows.replaceChildren();
 	for (const row of response.rows) {
-		catCells(rows, [catCheck(row), catImage(row.photo, row.item_name),
+		const cell = document.createElement("div");
+		cell.className = "staff-actions";
+		if (row.photo) cell.append(catImage(row.photo, row.item_name));
+		cell.append(catButton(row.own_photo ? "Заменить фото" : "Добавить фото", () => pickPhoto(row.name)));
+		if (row.own_photo) cell.append(catButton("Удалить фото", () => removePhoto(row.name)));
+		catCells(rows, [catCheck(row), cell,
 			catButton(row.item_name, () => catOpen(row.name)), row.item_group, row.name, catValues([row.size, row.color]),
 			catAmount(row.price, response.currency), catQuantities.format(row.qty), catAmount(row.cost, response.currency), catStatus(row)]);
 	}
@@ -405,12 +410,28 @@ catNode("catalog-barcode").onclick = () => {
 };
 
 const catFile = catNode("catalog-photo-file");
-catNode("catalog-photo").onclick = () => catFile.click();
+function pickPhoto(sku) {
+	catFile.dataset.sku = sku;
+	catFile.click();
+}
+catNode("catalog-photo").onclick = () => pickPhoto(catDetail.item.name);
 catFile.onchange = async () => {
 	const file = catFile.files[0];
 	if (!file) return;
-	const sku = catDetail.item.name;
+	const sku = catFile.dataset.sku;
+	const dialog = document.createElement("dialog");
+	const title = document.createElement("h2");
+	title.textContent = "Фото для " + sku;
+	const preview = document.createElement("img");
+	preview.style.width = "min(22rem, 70vw)";
+	const progress = document.createElement("p");
+	const ok = catButton("Сохранить фото", () => dialog.close("save"));
+	const cancel = catButton("Отмена", () => dialog.close());
+	dialog.append(title, preview, progress, ok, cancel);
+	document.body.append(dialog);
 	try {
+		if (!/\.(jpe?g|png|webp)$/i.test(file.name) || !["image/jpeg","image/png","image/webp"].includes(file.type))
+			throw new Error("Выберите JPG, JPEG, PNG или WebP.");
 		if (file.size > 5 * 1024 * 1024) throw new Error("Допустимый размер фотографии — 5 МБ.");
 		const reader = new FileReader();
 		const encoded = await new Promise((resolve, reject) => {
@@ -418,18 +439,29 @@ catFile.onchange = async () => {
 			reader.onerror = () => reject(new Error("Не удалось прочитать фотографию."));
 			reader.readAsDataURL(file);
 		});
+		preview.src = "data:" + file.type + ";base64," + encoded;
+		await preview.decode();
+		dialog.showModal();
+		await new Promise(resolve => dialog.addEventListener("close",resolve,{once:true}));
+		if (dialog.returnValue !== "save") return;
+		ok.hidden = cancel.hidden = true;
+		progress.textContent = "Загружаем фото…";
+		dialog.oncancel = e => e.preventDefault();
+		dialog.showModal();
 		await catalogRpc("photo", { sku, image: encoded }, true);
 		await catReload();
 	} catch (error) {
 		showError(error);
 	} finally {
+		dialog.remove();
 		catFile.value = "";
 	}
 };
-catNode("catalog-photo-remove").onclick = async () => {
-	if (!confirm("Удалить фотографию из карточки?")) return;
+catNode("catalog-photo-remove").onclick = () => removePhoto(catDetail.item.name);
+async function removePhoto(sku) {
+	if (!confirm("Удалить фотографию для " + sku + "?")) return;
 	try {
-		await catalogRpc("photo", { sku: catDetail.item.name, image: null }, true);
+		await catalogRpc("photo", { sku, image: null }, true);
 		await catReload();
 	} catch (error) { showError(error); }
 };

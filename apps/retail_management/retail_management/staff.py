@@ -90,7 +90,7 @@ def _record(user, action, company, outlet, before=None, after=None, reference=No
 		"after_state": frappe.as_json(after) if after is not None else None}).insert(ignore_permissions=True)
 
 
-def _grant(user, outlet, previous=None):
+def _grant(user, outlet, previous=None, *, owner=False):
 	with _posting_permissions():
 		if previous:
 			old = frappe.get_doc("POS Profile", previous.name)
@@ -114,6 +114,8 @@ def _grant(user, outlet, previous=None):
 			profile.set(OUTLET_FIELD, outlet.name)
 			profile.set("applicable_for_users", [{"user": user, "default": 1}])
 			profile.insert()
+		if owner:
+			return profile
 		for permission in frappe.get_all("User Permission", filters={"user": user,
 			"allow": ["in", ["POS Profile", "Warehouse"]]}, pluck="name"):
 			frappe.delete_doc("User Permission", permission)

@@ -165,11 +165,10 @@ function openClosing(shift) {
 	counted.replaceChildren();
 	for (const mode of shift.payment_modes) {
 		const label = document.createElement("label");
-		label.textContent = mode;
+		label.textContent = tenderLabel(mode);
 		const input = document.createElement("input");
 		input.name = mode;
 		input.type = "number";
-		input.min = "0";
 		input.step = "0.01";
 		input.required = true;
 		label.append(input);

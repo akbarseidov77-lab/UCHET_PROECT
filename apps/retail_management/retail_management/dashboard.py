@@ -172,9 +172,9 @@ def _alerts(company, points, financial, debts, quarantine):
 	differences = (frappe.qb.from_(closing).join(payment).on(payment.parent == closing.name)
 		.select(closing.name).distinct().where((closing.company == company) & (closing.docstatus == 1)
 			& closing.posting_date[financial["from_date"]:financial["to_date"]]
-			& closing.pos_profile.isin(profiles) & (payment.difference != 0)).run())
+			& closing.pos_profile.isin(profiles) & (payment.difference != 0)).run()) if profiles else []
 	opened = frappe.db.count("POS Opening Entry", {"company": company, "status": "Open",
-		"docstatus": 1, "pos_profile": ["in", profiles]})
+		"docstatus": 1, "pos_profile": ["in", profiles]}) if profiles else 0
 	return [item for item in (
 		_alert("Ожидают согласования скидки", pending, "/retail-returns#return-discounts"),
 		_alert("Открытые кассовые смены", opened, "/retail-staff"),
@@ -199,13 +199,17 @@ def _quarantine(company, points):
 
 
 def _tender(details):
+	names = [row["name"] for row in details if row["doctype"] == "Sales Invoice" and "sales" in row]
+	if not names:
+		return []
 	payment = frappe.qb.DocType("Sales Invoice Payment")
 	return (frappe.qb.from_(payment).select(payment.mode_of_payment, Sum(payment.base_amount).as_("amount"))
-		.where((payment.parenttype == "Sales Invoice") & payment.parent.isin(
-			[row["name"] for row in details if row["doctype"] == "Sales Invoice" and "sales" in row]))
+		.where((payment.parenttype == "Sales Invoice") & payment.parent.isin(names))
 		.groupby(payment.mode_of_payment).orderby(payment.mode_of_payment).run(as_dict=True))
 
 def _purchase(company, start, end, points):
+	if not points:
+		return {"receipts": 0, "qty": 0, "returns": 0, "suppliers": [], "documents": []}
 	pr = frappe.qb.DocType("Purchase Receipt")
 	item = frappe.qb.DocType("Purchase Receipt Item")
 	rows = (frappe.qb.from_(item).join(pr).on(pr.name == item.parent)
@@ -254,7 +258,7 @@ def _activities(company, start, end, points, data, purchases):
 		.where((sle.company == company) & (sle.is_cancelled == 0) & sle.posting_date[start:end]
 			& sle.warehouse.isin(list(warehouse_points)) & (sle.voucher_type == "Stock Entry")
 			& entry.purpose.isin(["Material Transfer", "Material Issue"]))
-		.orderby(entry.posting_date, entry.name, order=Order.desc).limit(20).run(as_dict=True))
+		.orderby(entry.posting_date, entry.name, order=Order.desc).limit(20).run(as_dict=True)) if warehouse_points else []
 	for move in moves:
 		latest.append({"doctype": "Stock Entry", "name": move.name, "date": move.posting_date,
 			"store": warehouse_points[move.warehouse], "author": move.owner, "purpose": move.purpose})
@@ -399,7 +403,7 @@ def _product_report(company, start, end, store, points, fields):
 		by_item[row.name].append(row)
 	keys = set(facts) | set(by_item)
 	query, item = inventory_views._products(fields)
-	items = query.select(*(item[key] for key in catalog.ITEM_FIELDS)).where(item.name.isin(list(keys))).run(as_dict=True)
+	items = query.select(*(item[key] for key in catalog.ITEM_FIELDS)).where(item.name.isin(list(keys))).run(as_dict=True) if keys else []
 	attributes = defaultdict(dict)
 	for row in frappe.get_all("Item Variant Attribute", filters={"parenttype": "Item",
 		"parent": ["in", [r.name for r in items]]}, fields=["parent", "attribute", "attribute_value"]):

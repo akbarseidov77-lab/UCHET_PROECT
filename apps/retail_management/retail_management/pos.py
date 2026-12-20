@@ -103,22 +103,29 @@ def search_products(profile, text, page):
 
 
 def _mode(profile, name):
+	from retail_management.register import TRANSFER
+	from retail_management.purchases import _mode_account
+
 	mode = next((mode for mode in cashier._payments(profile) if mode["name"] == name), None)
 	if not mode:
 		cashier._fail("invalid_payment", "Этот способ оплаты не разрешён для кассы.")
+	if name == TRANSFER:
+		_, kind, account_type = _mode_account(name, profile.company, profile.currency)
+		if (kind, account_type) != ("Bank", "Bank"):
+			cashier._fail("configuration", "Проверьте счёт перевода на карту.", 409)
 	return mode
 
 
-def _checkout(profile, payment, basket, *, check_stock):
+def _checkout(profile, payment, basket, *, check_stock, prices=None):
 	shift = cashier._shift(profile, lock=True)
 	if getdate(shift.period_start_date) != getdate():
 		cashier._fail("shift", "Закройте смену за прошлый день и откройте новую.", 409)
 	mode = _mode(profile, payment)
-	doc, lines, snapshot = prepare(profile, basket, check_stock=check_stock)
+	doc, lines, snapshot = prepare(profile, basket, check_stock=check_stock, prices=prices)
 	return shift, mode, doc, lines, snapshot
 
 
-def prepare(profile, basket, *, check_stock):
+def prepare(profile, basket, *, check_stock, prices=None):
 	price_list = frappe.db.get_value("Price List", profile.selling_price_list,
 		["enabled", "selling", "currency"], as_dict=True)
 	if not price_list or not price_list.enabled or not price_list.selling or price_list.currency != profile.currency:
@@ -136,8 +143,12 @@ def prepare(profile, basket, *, check_stock):
 			cashier._fail("item_unavailable", f"Для артикула {code} нет действующей розничной цены.", 409)
 		lines.append({"item_code": code, "qty": qty, "uom": items[code].stock_uom, "warehouse": profile.warehouse,
 			"cost_center": profile.cost_center, "price_list_rate": values[code], "rate": values[code]})
+	from retail_management.register import apply_prices
+	changes = apply_prices(profile, lines, prices)
 	stamp = now_datetime()
 	doc = frappe.get_doc({"doctype": "Sales Invoice", "company": profile.company, "customer": profile.customer,
+		"retail_manual_prices": json.dumps(changes, ensure_ascii=False) if changes else None,
+		"disable_rounded_total": int(bool(changes)),
 		"currency": profile.currency, "selling_price_list": profile.selling_price_list,
 		"pos_profile": profile.name, "is_pos": 1, "is_created_using_pos": 1, "update_stock": 1,
 		"cost_center": profile.cost_center, "items": lines, "set_posting_time": 1,
@@ -151,17 +162,18 @@ def prepare(profile, basket, *, check_stock):
 
 
 def _invoice_values(doc):
-	return {"currency": doc.currency, "total": _money(doc.rounded_total or doc.grand_total),
+	return {**({"changes": json.loads(doc.retail_manual_prices)} if doc.retail_manual_prices else {}),
+		"currency": doc.currency, "total": _money(doc.rounded_total or doc.grand_total),
 		"items": [{"sku": row.item_code, "name": row.item_name, "qty": flt(row.qty),
 			"price": flt(row.rate), "amount": _money(row.amount)} for row in doc.items]}
 
 
-def create_quote(profile, key, payment, basket):
+def create_quote(profile, key, payment, basket, prices=None):
 	from retail_management import discounts
 
-	shift, mode, invoice, _, snapshot = _checkout(profile, payment, basket, check_stock=True)
+	shift, mode, invoice, _, snapshot = _checkout(profile, payment, basket, check_stock=True, prices=prices)
 	scope = sale_scope(profile, key)
-	basket_hash = cashier._hash([payment, basket])
+	basket_hash = cashier._hash([payment, basket] + ([prices] if prices else []))
 	snapshot, _ = discounts.apply(profile, scope, shift, basket_hash, invoice, snapshot)
 	doc = frappe.get_doc({"doctype": QUOTE, "scope_key": scope,
 		"shift": shift.name, "basket_hash": basket_hash, "snapshot": json.dumps(snapshot)})
@@ -171,7 +183,7 @@ def create_quote(profile, key, payment, basket):
 
 def payable(snapshot):
 	# Names can be edited independently of the terms.
-	return [snapshot["currency"], snapshot["total"], snapshot.get("approval"), snapshot.get("before_discount"),
+	return [snapshot.get("changes"), snapshot["currency"], snapshot["total"], snapshot.get("approval"), snapshot.get("before_discount"),
 		[(r["sku"], r["qty"], r["price"], r["amount"]) for r in snapshot["items"]]]
 
 
@@ -192,8 +204,9 @@ def complete_sale(profile, key, payment, basket, fields, post):
 	from retail_management import discounts
 
 	scope = sale_scope(profile, key)
-	basket_hash = cashier._hash([payment, basket])
-	fingerprint = cashier._hash([payment, basket, fields.get("quote"), fields.get("received")])
+	prices = fields.get("prices")
+	basket_hash = cashier._hash([payment, basket] + ([prices] if prices else []))
+	fingerprint = cashier._hash([payment, basket, fields.get("quote"), fields.get("received")] + ([prices] if prices else []))
 	prior = frappe.db.get_value(cashier.REQUEST, scope, ["fingerprint", "result_json"], as_dict=True, for_update=True)
 	if prior:
 		legacy = "quote" not in fields and prior.fingerprint == basket_hash
@@ -202,7 +215,7 @@ def complete_sale(profile, key, payment, basket, fields, post):
 		return json.loads(prior.result_json)
 	if "quote" not in fields:
 		cashier._fail("quote_required", "Получите итог для этой корзины и подтвердите оплату.", 409)
-	shift, mode, doc, lines, base = _checkout(profile, payment, basket, check_stock=True)
+	shift, mode, doc, lines, base = _checkout(profile, payment, basket, check_stock=True, prices=prices)
 	current, approval = discounts.apply(profile, scope, shift, basket_hash, doc, base)
 	approved_discount = doc.discount_amount
 	_check_quote(scope, shift, fields, basket_hash, current)

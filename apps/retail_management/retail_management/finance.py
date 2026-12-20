@@ -57,7 +57,7 @@ def sale_rows(company_names, start, end):
 	rows = (query.where(returns_views._sale_predicate(doc) | ((doc.is_return == 1) & doc.return_against.isin(sources)))
 		.select(doc.name, doc.company, doc.currency, doc.is_return, doc.rounded_total, doc.grand_total,
 			doc.base_grand_total, doc.base_rounded_total, doc.disable_rounded_total, doc.total_qty,
-			doc.retail_discount_request, doc.posting_date, doc.return_against).run(as_dict=True))
+			doc.retail_manual_prices, doc.retail_discount_request, doc.posting_date, doc.return_against).run(as_dict=True))
 	# Use the posted line dimensions. POS profiles and stores can change after posting.
 	items = frappe.qb.DocType("Sales Invoice Item")
 	names = [row.name for row in rows]
@@ -84,7 +84,7 @@ def sale_rows(company_names, start, end):
 			row.values = {"returns": -amount, "restored": cost, "returned_qty": -number(row.total_qty)}
 		else:
 			approval = approvals.get(row.retail_discount_request)
-			original = number(json.loads(approval.snapshot)["total"]) if approval else amount
+			original = number(json.loads(approval.snapshot)["total"]) if approval else amount + number(returns_views.manual_discount(row))
 			row.values = {"gross": original, "discounts": original - amount, "sales": amount,
 				"cost": -cost, "sales_count": 1, "sold_qty": number(row.total_qty)}
 	return rows

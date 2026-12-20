@@ -92,7 +92,7 @@ async function loadStaff() {
 	for (const shift of shifts) {
 		const line = document.createElement("li");
 		const name = directory.find((person) => person.user === shift.user)?.name || shift.user;
-		const payments = shift.payments.map((p) => p.mode + " " + currency(p.amount, shift.currency)).join(", ");
+		const payments = shift.payments.map((p) => tenderLabel(p.mode) + " " + currency(p.amount, shift.currency)).join(", ");
 		line.textContent = `${name} · ${shift.outlet} · ${dateTime(shift.period_start_date)} · Продаж: ${shift.sales_count} · ${currency(shift.total, shift.currency)} ${payments}`;
 		shiftsList.append(line);
 	}

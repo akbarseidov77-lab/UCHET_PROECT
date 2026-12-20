@@ -80,13 +80,18 @@ def _fields(given, required=()):
 
 def _scope(lock=False):
 	from retail_management.store_model import ensure_active
+	from retail_management import staff
 
 	user = frappe.session.user
-	if user in ("Guest", "Administrator") or CASHIER_ROLE not in frappe.get_roles(user):
+	owner = CASHIER_ROLE not in frappe.get_roles(user)
+	companies = staff._companies() if owner else None
+	if user in ("Guest", "Administrator"):
 		_fail("forbidden", "Доступно только назначенному кассиру.", 403)
 	if not frappe.db.get_value("User", user, "enabled", for_update=lock):
 		_fail("forbidden", "Учётная запись отключена.", 403)
 	assignments = frappe.get_all("POS Profile User", filters={"user": user}, pluck="parent")
+	if not assignments:
+		_fail("forbidden", "Сначала назначьте торговую точку.", 403)
 	profiles = frappe.get_all("POS Profile", filters={"name": ["in", assignments], "disabled": 0}, pluck="name")
 	if len(profiles) != 1:
 		_fail("forbidden", "Кассиру должна быть назначена одна действующая касса.", 403)
@@ -97,6 +102,8 @@ def _scope(lock=False):
 			_fail("configuration", "Касса не настроена для проведения продаж.", 409)
 		frappe.db.get_value("Warehouse", selected_warehouse, "name", for_update=True)
 	profile = frappe.get_doc("POS Profile", profile_name, for_update=lock)
+	if owner and (profile.company not in companies or not profile.retail_outlet_template):
+		_fail("forbidden", "Назначьте личную кассу владельца.", 403)
 	if lock and (profile.warehouse != selected_warehouse or profile.disabled or not profile.update_stock):
 		_fail("configuration", "Назначение кассы изменилось. Повторите запрос.", 409)
 	if not all((profile.company, profile.warehouse, profile.cost_center, profile.customer,
@@ -194,12 +201,15 @@ def _payments(profile):
 
 @_endpoint("GET")
 def context(**fields):
+	from retail_management.register import limit
+
 	_fields(fields)
 	profile = _scope()
 	shift = _shift(profile, must_exist=False)
 	user = frappe.session.user
 	payments = _payments(profile)
-	return {"outlet": profile.get("retail_outlet_template") or profile.name, "outlet_label": _outlet_label(profile),
+	return {"price_limit": limit(profile), "outlet": profile.get("retail_outlet_template") or profile.name,
+		"outlet_label": _outlet_label(profile),
 		"cashier": frappe.db.get_value("User", user, "full_name"), "currency": profile.currency,
 		"payments": [mode["name"] for mode in payments], "payment_options": payments,
 		"shift": shift.name if shift else None, "opened_at": shift.period_start_date if shift else None,
@@ -283,8 +293,9 @@ def _close_opening(shift, profile_name, counted):
 	profile = frappe.get_doc("POS Profile", profile_name)
 	if not isinstance(counted, dict) or set(counted) - {p.mode_of_payment for p in profile.payments}:
 		_fail("invalid_fields", "Укажите суммы по назначенным способам оплаты.")
-	for amount in counted.values():
-		_money(amount)
+	cash_modes = {row["name"] for row in _payments(profile) if row["cash"]}
+	for mode, amount in counted.items():
+		_money(-amount if mode not in cash_modes and type(amount) in (int, float) and amount < 0 else amount)
 	# The standard closing factory reads Sales Invoice and updates the linked opening.
 	# Elevate only for the authorized, server-selected opening; restore the cashier immediately.
 	session_user = frappe.session.user
@@ -368,7 +379,7 @@ def _post_invoice(doc, payment):
 	doc.update({"owner": frappe.session.user, "modified_by": frappe.session.user,
 		"creation": stamp, "modified": stamp})
 	doc.flags.keep_user_and_timestamp = True
-	doc.flags.retail_discount = bool(doc.retail_discount_request)
+	doc.flags.retail_discount = bool(doc.retail_discount_request or doc.retail_manual_prices)
 	with _posting_permissions():
 		# Checkout has already populated the native defaults and calculated the approved totals.
 		selected = next((row for row in doc.payments if row.mode_of_payment == payment), None)
@@ -408,8 +419,8 @@ def restore(**fields):
 def quote(**fields):
 	from retail_management.pos import create_quote
 
-	_fields(fields, ("key", "payment", "items"))
-	return create_quote(_scope(lock=True), *_canonical(fields))
+	_fields(fields, ("key", "payment", "items", *(["prices"] if "prices" in fields else [])))
+	return create_quote(_scope(lock=True), *_canonical(fields), prices=fields.get("prices"))
 
 
 @_endpoint("POST", retry=True)
@@ -417,7 +428,7 @@ def sale(**fields):
 	from retail_management.pos import complete_sale
 
 	new = "quote" in fields or "received" in fields
-	_fields(fields, ("key", "payment", "items", "quote", "received") if new else ("key", "payment", "items"))
+	_fields(fields, ("key", "payment", "items", "quote", "received", *(["prices"] if "prices" in fields else [])) if new else ("key", "payment", "items"))
 	key, payment, basket = _canonical(fields)
 	return complete_sale(_scope(lock=True), key, payment, basket, fields, _post_invoice)
 

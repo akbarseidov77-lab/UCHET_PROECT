@@ -112,7 +112,7 @@
 				const money = (amount) => currency(amount, row.currency);
 				return [button(row.name, () => sale(row.name)), row.posting_date + " " + row.posting_time.slice(0, 5),
 					storeName(row.store), person(row.owner), row.total_qty, money(row.before_discount), money(row.discount),
-					money(row.total), row.mode, money(row.refunded), states[row.status]];
+					money(row.total), tenderLabel(row.mode), money(row.refunded), states[row.status]];
 			})) : node("p", "Продажи по выбранным фильтрам не найдены."));
 		pagination($("pages"), page, result.next, loadSales);
 	}
@@ -121,7 +121,7 @@
 		const money = (amount) => currency(amount, data.currency);
 		const content = node("div", null);
 		content.append(node("p", [data.warehouse, person(data.owner), data.date, data.time.slice(0, 5),
-			data.mode, money(data.total)].join(" · ")), documentLink("sales-invoice", data.sale));
+			tenderLabel(data.mode), money(data.total)].join(" · ")), documentLink("sales-invoice", data.sale));
 		if (data.origin) {
 			const info = node("p", "Исходный возврат при обмене ");
 			info.append(documentLink("sales-invoice", data.origin));
@@ -143,13 +143,24 @@
 			if (credit.conditions.length) block.append(table(["Товар", "Шт.", "Состояние", "Склад"],
 				credit.conditions.map((row) => [row.item_code, -row.qty, conditions[row.retail_return_condition],
 					row.warehouse])));
+			for (const item of credit.conditions) {
+				if (!["damaged", "defect", "review"].includes(item.retail_return_condition) ||
+					credit.links.writeoffs?.some(link => !link.retail_credit_line || link.retail_credit_line === item.name)) continue;
+				for (const [action, label] of [["release", "Вернуть в продажу"], ["issue", "Списать"]]) {
+					block.append(button(label + " · " + item.item_code, async () => {
+						if (!confirm(label + " " + item.item_code + " · " + (-item.qty) + " шт.?")) return;
+						await write("returns.disposition", {sale:name, credit:credit.name, row:item.name, action});
+						await sale(name);
+					}));
+				}
+			}
 			for (const [key, type, label] of [
 				["payments", "payment-entry", "Расчёт"], ["replacements", "sales-invoice", "Замена"],
 				["offsets", "journal-entry", "Взаимозачёт"], ["writeoffs", "stock-entry", "Списание"],
 			]) for (const link of credit.links[key] || []) {
-				const row = node("p", label + " ");
+				const row = node("p", (link.purpose === "Material Transfer" ? "Возвращено в продажу" : label) + " ");
 				row.append(documentLink(type, link.name));
-				if (key === "payments") row.append(" · " + [money(link.paid_amount), link.mode_of_payment,
+				if (key === "payments") row.append(" · " + [money(link.paid_amount), tenderLabel(link.mode_of_payment),
 					link.retail_settlement_shift, link.retail_payment_basis, link.reference_no].filter(Boolean).join(" · "));
 				block.append(row);
 			}
@@ -167,8 +178,8 @@
 	function paymentControls(data, mode) {
 		const store = settings.stores.find((row) => row.name === data.store);
 		const profileNames = settings.profiles.filter((row) => row.warehouse === data.warehouse).map((row) => row.name);
-		const payment = select([[mode, mode], ...settings.modes.filter((row) =>
-			row.company === store?.company && row.name !== mode).map((row) => [row.name, row.name])], "Способ расчёта");
+		const payment = select([[mode, tenderLabel(mode)], ...settings.modes.filter((row) =>
+			row.company === store?.company && row.name !== mode).map((row) => [row.name, tenderLabel(row.name)])], "Способ расчёта");
 		const shift = select([["", "Вне смены"], ...settings.shifts.filter((row) => profileNames.includes(row.pos_profile))
 			.map((row) => [row.name, row.name + " · " + person(row.user)])], "Смена расчёта");
 		const reference = node("input", null, { maxlength: "140" });
@@ -205,7 +216,7 @@
 			controls.push({ row: row.row, qty, condition });
 			return [row.sku, row.available, qty, condition];
 		})));
-		const category = select(["Не подошёл размер", "Не подошёл фасон", "Обнаружен брак", "Ошибка при продаже", "Иное"]
+		const category = select(["Не подошёл размер", "Не подошёл фасон", "Обнаружен брак", "Покупатель передумал", "Ошибка при продаже", "Иное"]
 			.map((name) => [name, name]), "Причина возврата");
 		const reason = node("input", null, { maxlength: "450" });
 		content.append(field("Причина возврата", category), field("Комментарий", reason));

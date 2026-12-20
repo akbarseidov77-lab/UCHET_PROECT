@@ -58,3 +58,21 @@ main:has(#retail-cashier) > header { margin-bottom: 1rem; }
 	body.pos-print #pos-dialog::backdrop { display: none; }
 	body.pos-print #pos-dialog-actions, body.pos-print #pos-dialog-error { display: none; }
 }
+.pos-nav { justify-content:flex-start; margin:1rem 0; }
+.pos-nav button, #pos-checkout, #pos-dialog button { min-height: 46px; font-weight: 600; }
+.pos-nav button:not(:first-child), .pos-matches button { background:white; color:#075d5c; }
+.pos-settings { font-size:.9rem; margin-bottom:.75rem; }
+#pos-scan { font-size:1.25rem; }
+#pos-last:not(:empty), #pos-success:not([hidden]) {
+	display:flex; align-items:center; flex-wrap:wrap; gap:.8rem; background:#e1f6eb; color:#074538;
+	padding:.9rem; border-radius:.65rem; margin-bottom:.75rem; font-size:1.1rem;
+}
+#pos-last .pos-photo { width:7rem; height:8rem; }
+#pos-last .pos-description { flex:1; }
+.pos-description label, .pos-description small { display:block; margin-block:.4rem; }
+.pos-description input { max-width:100%; }
+.pos-price { width:8rem; font-weight:600; }
+.pos-matches { display:grid; gap:.5rem; margin-top:1rem; }
+.pos-matches button { text-align:left; }
+#pos-dialog [hidden] { display:none; }
+#pos-retry { background:#874600; margin-bottom:1rem; }

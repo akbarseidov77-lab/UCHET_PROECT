@@ -26,7 +26,7 @@
 	}
 	function key(kind) {
 		return "retail-pos:" + context.device_scope + ":" +
-			(kind === "pending" ? kind : context.shift + ":" + kind);
+			(["pending", "adjustment"].includes(kind) ? kind : context.shift + ":" + kind);
 	}
 	function read(kind) {
 		try { return JSON.parse(localStorage.getItem(key(kind))); } catch { return null; }
@@ -150,8 +150,9 @@
 			];
 			controls.forEach((el) => { el.disabled = locked; });
 			actions.append(controls[0], input, controls[1], controls[2],
-				node("strong", money(decimal(row.price * row.qty))));
+				node("strong", money(decimal(actual(row) * row.qty))));
 			const details = description(row, true);
+			if (context.price_limit) priceEditor(row, details, locked);
 			if (row.issue) details.append(node("span", row.issue, { role: "status" }));
 			box.append(photo(row), details, actions);
 			$("cart-lines").append(box);
@@ -159,9 +160,9 @@
 		const rows = [...cart.values()];
 		$("empty").hidden = !!rows.length;
 		$("quantity").textContent = rows.reduce((sum, row) => sum + row.qty, 0) + " шт.";
-		$("total").textContent = money(rows.reduce((sum, row) => sum + decimal(row.qty * row.price), 0));
+		$("total").textContent = money(rows.reduce((sum, row) => sum + decimal(row.qty * actual(row)), 0));
 		$("clear").disabled = locked || !rows.length;
-		$("discount").disabled = locked || !rows.length;
+		$("discount").disabled = locked || !rows.length || prices().length > 0;
 		$("checkout").disabled = !access || !context?.shift || !!pending || busy || !navigator.onLine;
 		$("payment").disabled = locked;
 		$("scan").disabled = locked;
@@ -180,7 +181,7 @@
 		quoteKey = null;
 		save("discount", null);
 		$("discount-state").textContent = "";
-		save("cart", [...cart.values()].map(({ sku, qty, price }) => ({ sku, qty, price })));
+		save("cart", [...cart.values()].map(({ sku, qty, price, custom, reason }) => ({ sku, qty, price, custom, reason })));
 		renderCart();
 	}
 	function change(row, qty) {
@@ -195,6 +196,7 @@
 		assertEditable();
 		const prior = cart.get(product.sku);
 		const qty = (prior?.qty || 0) + 1;
+		if (qty > 1000) throw new Error("Максимум 1000 штук в позиции.");
 		if (qty > product.available) throw new Error("Доступный остаток " + product.available + " шт.");
 		if (prior) {
 			prior.available = product.available;
@@ -205,6 +207,7 @@
 			cart.set(product.sku, { ...product, qty });
 		}
 		edited();
+		$("success").hidden = true;
 		say("Товар добавлен.");
 	}
 	async function restore() {
@@ -220,7 +223,7 @@
 		const bySku = new Map(checked.map((row) => [row.sku, row]));
 		for (const [sku, row] of cart) {
 			const current = bySku.get(sku);
-			if (current) cart.set(sku, { ...current, qty: row.qty, price: row.price, issue:
+			if (current) cart.set(sku, { ...current, qty: row.qty, price: row.price, custom: row.custom, reason: row.reason, issue:
 				current.available < row.qty ? "Изменился остаток." : row.price !== current.price ?
 					"Цена изменилась. Проверьте итог перед оплатой." : "" });
 			else row.issue = "Товар недоступен. Удалите позицию.";
@@ -230,13 +233,214 @@
 	function items() {
 		return [...cart.values()].map(({ sku, qty }) => ({ sku, qty }));
 	}
+		const actual = row => row.custom ?? row.price;
+	function prices() {
+		return [...cart.values()].filter(row => row.custom != null).map(row =>
+			({ sku: row.sku, price: row.custom, reason: row.reason }));
+	}
+	function priceEditor(row, details, locked) {
+		const price = node("input", null, {type:"number", min:"0.01", step:"0.01", value:actual(row),
+			"aria-label":"Цена " + row.sku, class:"pos-price"});
+		price.disabled = locked;
+		price.onchange = () => {
+			if (!allowed() || !price.value || !price.reportValidity()) {
+				price.value = actual(row);
+				return;
+			}
+			row.custom = price.valueAsNumber === row.price ? null : price.valueAsNumber;
+			row.reason ||= "Индивидуальная цена покупателю";
+			edited();
+		};
+		const label = node("label","Цена, ₽ ");
+		label.append(price);
+		details.append(label);
+		if (row.custom != null) {
+			const diff = decimal(row.price - actual(row));
+			const reason = node("input", null, {value:row.reason, maxlength:250,"aria-label":"Причина изменения цены"});
+			reason.disabled = locked;
+			reason.onchange = () => { row.reason = reason.value.trim(); edited(); };
+			details.append(node("strong", (diff >= 0 ? "Скидка " : "Наценка ") + money(Math.abs(diff)*row.qty)
+				+ " · " + decimal(Math.abs(diff)*100/row.price) + "%"), node("small","Причина изменения"), reason);
+		}
+	}
+	$("suffix").value = RetailScanner.suffix();
+	$("suffix").onchange = () => { RetailScanner.setSuffix($("suffix").value); $("scan").focus(); };
+	let audio;
+	function beep() {
+		if (!$("sound").checked) return;
+		try {
+			audio ||= new AudioContext();
+			const tone = audio.createOscillator(), gain = audio.createGain();
+			tone.frequency.value = 830;
+			gain.gain.value = 0.08;
+			tone.connect(gain).connect(audio.destination);
+			tone.start(); tone.stop(audio.currentTime + 0.1);
+		} catch { say("Товар добавлен. Звук недоступен."); }
+	}
+	$("sound").checked = localStorage.getItem("retail-beep") === "1";
+	$("sound").onchange = () => { localStorage.setItem("retail-beep", $("sound").checked ? "1":"0"); beep(); $("scan").focus(); };
+	$("sale").onclick = () => context?.shift ? $("scan").focus() : $("open").click();
+	$("recent").onclick = () => document.querySelector(".pos-history").scrollIntoView();
+	const adjust = (method, body, post = false) =>
+		call(method, body, post, "/api/method/retail_management.adjustments.");
+	function select(choices) {
+		const input = node("select", null);
+		for (const [id, label] of choices) opt(input, id, label);
+		return input;
+	}
+	function field(panel, text, input) {
+		const label = node("label", text);
+		label.append(input);
+		panel.append(label);
+		return input;
+	}
+	function operation(exchange) {
+		if (read("adjustment")) return retry();
+		if (!allowed()) return say("Откройте смену или проверьте незавершённую продажу.");
+		const panel = node("div"), results = node("div");
+		const text = field(panel, "Чек, название, артикул или штрихкод", node("input",null,{type:"search"}));
+		const date = field(panel, "Дата продажи", node("input", null, {type:"date"}));
+		let revision = 0;
+		async function search(page = 1) {
+			const request = ++revision;
+			const data = await adjust("find",{text:text.value.trim(), date:date.value, page});
+			if (request !== revision) return;
+			results.replaceChildren(...data.rows.map(row =>
+				button([row.name, stamp(row.posting_date, row.posting_time), money(row.rounded_total || row.grand_total)].join(" · "),
+					() => choose(row.name, exchange))));
+			if (!data.rows.length) results.textContent = "Чеки не найдены";
+			if (page > 1) results.append(button("Назад", () => search(page - 1)));
+			if (data.next) results.append(button("Далее", () => search(page + 1)));
+		}
+		RetailScanner.bind(text, () => search(), {clear:false, onError:showErrorInDialog});
+		results.className = "pos-matches";
+		panel.append(button("Найти чеки", () => search()), results);
+		show(exchange ? "Обмен" : "Возвраты", panel);
+		search().catch(showErrorInDialog);
+	}
+	$("return").onclick = () => operation(false);
+	$("exchange").onclick = () => operation(true);
+	async function choose(sale, exchange) {
+		const data = await adjust("lines", {sale});
+		if (!data.rows.length) throw new Error("Все позиции уже возвращены.");
+		const panel = node("div"), title = exchange ? "Обмен" : "Возврат";
+		panel.append(node("strong",sale));
+		const controls = data.rows.map(row => {
+			const qty = node("input",null,{type:"number", min:0, max:row.remaining, value:data.rows.length === 1 ? 1 : 0, class:"pos-number", required:""});
+			const condition = select([["resell","Пригоден к продаже"],["defect","Бракованный"],["damaged","Повреждённый"]]);
+			return {row, qty, condition};
+		});
+		panel.append(table(["Товар", "Доступно", "Вернуть", "Состояние"], controls.map(({row,qty,condition}) =>
+			[[row.name, row.sku, money(row.price)].join(" · "),row.remaining,qty,condition])));
+		const reason = field(panel,"Причина",select(["Не подошёл размер","Не подошёл фасон","Покупатель передумал","Обнаружен брак","Другая причина"].map(x=>[x,x])));
+		const other = node("input",null,{placeholder:"Уточните причину", maxlength:450, hidden:""});
+		panel.append(other);
+		reason.onchange = () => { other.hidden = reason.selectedIndex !== 4; };
+		const replacement = new Map();
+		let scanner;
+		if (exchange) {
+			const input = field(panel,"Новый товар · сканируйте код или введите артикул",node("input"));
+			const list = node("div");
+			const draw = () => list.replaceChildren(...[...replacement.values()].map(p => {
+				const item = node("p",p.name + " · " + p.sku + " · " + p.qty + " × " + money(p.price) + " ");
+				item.append(button("Убрать",()=>{replacement.delete(p.sku); draw();}));
+				return item;
+			}));
+			scanner = RetailScanner.bind(input, async code => {
+				const product = await call("lookup",{query:code});
+				const qty = (replacement.get(product.sku)?.qty || 0) + 1;
+				if (qty > product.available) throw new Error("Недостаточный остаток для обмена.");
+				replacement.set(product.sku, {...product,qty}); draw(); beep();
+			},{onError:showErrorInDialog});
+			panel.append(button("Добавить товар",scanner),list);
+		}
+		show(title,panel,[button("Рассчитать",async () => {
+			await scanner?.idle();
+			if (exchange && !replacement.size) throw new Error("Добавьте новый товар.");
+			if (controls.some(c=>!c.qty.reportValidity())) return;
+			if (!other.hidden && !other.value.trim()) throw new Error("Уточните причину возврата.");
+			const body = {sale, shift:context.shift, reason:other.hidden ? reason.value : other.value.trim(),
+				items:controls.filter(c=>c.qty.valueAsNumber).map(c=>({row:c.row.row,qty:c.qty.valueAsNumber,condition:c.condition.value})),
+				replacement:[...replacement.values()].map(({sku,qty})=>({sku,qty}))};
+			const result = await adjust("preview", body, true);
+			confirmAdjustment(title, body, result, data.mode);
+		})]);
+	}
+	function confirmAdjustment(title, body, result, original) {
+		const panel = node("div"), delta = result.delta;
+		panel.append(node("p", body.sale + " · " + body.reason),
+			node("p","Возврат " + money(result.refund) + (body.replacement.length ? " · Замена " + money(result.total) : "")),
+			node("h2",delta ? (delta > 0 ? "Получить " : "Выплатить ") + money(Math.abs(delta)) : "Без доплаты"));
+		const mode = select(context.payment_options.map(m=>[m.name,tenderLabel(m.name)]));
+		if (context.payments.includes(original)) mode.value = original;
+		const reference = node("input"), basis = node("input");
+		if (delta) {
+			field(panel,"Фактический способ расчёта",mode);
+			field(panel,"Номер банковской операции",reference);
+			field(panel,"Причина смены способа оплаты",basis);
+			mode.onchange = () => {
+				reference.parentElement.hidden = context.payment_options.find(m=>m.name === mode.value)?.cash;
+				basis.parentElement.hidden = mode.value === original;
+			};
+			mode.onchange();
+		}
+		const requestKey = crypto.randomUUID();
+		show(title,panel,[button(delta ? "Деньги переданы · завершить" : "Завершить обмен", async () => {
+			const payload = {...body,key:requestKey,mode:mode.value,confirmed_delta:delta,
+				reference:reference.value.trim(),payment_reason:basis.value.trim()};
+			if (delta && !reference.parentElement.hidden && !payload.reference) throw new Error("Введите номер банковской операции.");
+			if (delta && original !== mode.value && !payload.payment_reason) throw new Error("Укажите причину смены способа.");
+			await settle(payload);
+		})]);
+	}
+	async function settle(payload) {
+		async function send() {
+			const prior = read("adjustment");
+			if (prior && prior.key !== payload.key) throw new Error("Проверьте предыдущий расчёт.");
+			save("adjustment",payload);
+			busy = true;
+			$("retry").hidden = false;
+			try {
+				const result = await adjust("submit",payload,true);
+				save("adjustment",null);
+				dialog.close();
+				say("Проведено: " + [result.credit,result.replacement,result.payment?.payment].filter(Boolean).join(" · "));
+				await refreshHistory();
+			} catch (error) {
+				if ([400,404,409].includes(error.status) && error.code !== "busy") save("adjustment",null);
+				throw error;
+			} finally {
+				busy = false;
+				$("retry").hidden = !read("adjustment");
+				renderCart();
+				if (!dialog.open) $("scan").focus();
+			}
+		}
+		if (navigator.locks) await navigator.locks.request(key("adjustment"),send);
+		else await send();
+	}
+	function retry() {
+		const request = read("adjustment");
+		if (request) show("Проверить расчёт", node("p",request.sale + " · " + money(request.confirmed_delta) +
+			" · Не передавайте деньги повторно."),[button("Повторить запрос",()=>settle(request))]);
+	}
+	$("retry").onclick = retry;
+
 	const scan = RetailScanner.bind($("scan"), async (code, shift) => {
 		if (shift !== context?.shift) throw new Error("Смена изменилась. Отсканируйте товар заново.");
 		assertEditable();
-		add(await call("lookup", { query: code }));
+		const product = await call("lookup", { query: code });
+		if (shift !== context.shift || dialog.open) throw new Error("Проверьте смену и повторите сканирование.");
+		add(product);
+		$("last").replaceChildren(photo(product), description(product, true),
+			node("strong", "✓ " + cart.get(product.sku).qty + " шт."));
+		beep();
 	}, {
 		capture: () => context?.shift,
-		onError: (error) => say(message(error)),
+		onError: (error) => {
+			$("last").replaceChildren();
+			say(error.code === "item_unavailable" ? "Штрихкод неизвестен или товар недоступен." : message(error));
+		},
 	});
 	$("scan-add").onclick = scan;
 	async function search(page) {
@@ -277,7 +481,7 @@
 		const payment = $("payment").value;
 		if (!payment) throw new Error("Выберите способ оплаты.");
 		quoteKey = currentKey || quoteKey || crypto.randomUUID();
-		return { key: quoteKey, payment, items: items() };
+		return { key: quoteKey, payment, items: items(), ...(prices().length ? {prices: prices()} : {}) };
 	}
 	async function discountState(saved) {
 		const state = await call("status", { key: saved.key }, false, discountRoot);
@@ -340,8 +544,8 @@
 		}
 		const content = node("div", null);
 		const old = new Map(previous ? previous.items.map((row) => [row.sku, row.price]) :
-			[...cart].map(([sku, row]) => [sku, row.price]));
-		const oldTotal = previous?.total ?? decimal([...cart.values()].reduce((sum, row) => sum + row.price * row.qty, 0));
+			[...cart].map(([sku, row]) => [sku, actual(row)]));
+		const oldTotal = previous?.total ?? decimal([...cart.values()].reduce((sum, row) => sum + actual(row) * row.qty, 0));
 		const changed = oldTotal !== result.total || result.items.some((row) => decimal(old.get(row.sku)) !== decimal(row.price));
 		if (result.discount) content.append(node("p", "Согласованная скидка " + money(result.discount) +
 			" · До скидки " + money(result.before_discount), { class: "pos-alert" }));
@@ -351,7 +555,7 @@
 			result.items.map((row) => [row.name + " · " + row.sku, row.qty,
 				decimal(old.get(row.sku)) === decimal(row.price) ? money(row.price) :
 					money(old.get(row.sku)) + " → " + money(row.price), money(row.amount)])));
-		content.append(node("strong", money(result.total) + " · " + payment));
+		content.append(node("strong", money(result.total) + " · " + tenderLabel(payment)));
 		let cash;
 		if (result.cash) {
 			cash = node("input", null, { type: "number", min: String(result.total), step: "0.01", required: "",
@@ -370,7 +574,7 @@
 			button(changed ? "Подтвердить новую сумму" : "Подтвердить продажу", async () => {
 				if (cash && !cash.reportValidity()) return;
 				if (!context || context.shift !== result.shift || !allowed() ||
-					JSON.stringify(items()) !== JSON.stringify(base.items)) {
+					JSON.stringify(items()) !== JSON.stringify(base.items) || JSON.stringify(prices()) !== JSON.stringify(base.prices || [])) {
 					throw new Error("Состав корзины или состояние кассы изменились. Проверьте итог заново.");
 				}
 				const value = { ...base, quote: result.quote, received: cash ? cash.valueAsNumber : null };
@@ -401,7 +605,12 @@
 		pending = null;
 		quoteKey = null;
 		renderCart();
-		showReceipt(result, true);
+		dialog.close();
+		$("last").replaceChildren();
+		$("success").hidden = false;
+		$("success").replaceChildren(node("strong", "Оплачено " + money(result.total) +
+			(result.change ? " · Сдача " + money(result.change) : "")), button("Чек", () => showReceipt(result, true)));
+		$("scan").focus();
 		say("Продажа успешно проведена.");
 		await refreshHistory();
 	}
@@ -433,6 +642,7 @@
 		} finally {
 			busy = false;
 			renderCart();
+			if (!pending && !dialog.open && document.activeElement === document.body) $("scan").focus();
 		}
 	}
 	async function recover(retry = true) {
@@ -454,7 +664,7 @@
 			node("p", [record.sale, stamp(record.date, record.time)].filter(Boolean).join(" · ")),
 			table(["Товар", "Кол-во", "Цена", "Сумма"], (record.items || []).map((row) =>
 				[row.name + " · " + row.sku, row.qty, money(row.price), money(row.amount)])),
-			node("p", "Итого " + money(record.total) + " · " + (record.payment || "")),
+			node("p", "Итого " + money(record.total) + " · " + tenderLabel(record.payment)),
 			node("p", "Внутреннее подтверждение покупки. Не является фискальным кассовым чеком."));
 		if (record.change !== null && record.change !== undefined) {
 			content.append(node("p", "Получено " + money(record.received) + " · Сдача " + money(record.change)));
@@ -473,7 +683,7 @@
 		$("history").replaceChildren(result.rows.length ? table(["Продажа", "Дата", "Количество", "Сумма", "Оплата", "Состав"],
 			result.rows.map((row) => [
 				button(row.sale, async () => showReceipt(await call("receipt", { sale: row.sale }))),
-				stamp(row.date, row.time), row.quantity, money(row.total), row.payment,
+				stamp(row.date, row.time), row.quantity, money(row.total), tenderLabel(row.payment),
 				row.items.map((item) => item.name + " × " + item.qty).join(", "),
 			])) : node("p", "В этой смене пока нет продаж."));
 		$("history-pages").hidden = page === 1 && !result.next;
@@ -498,7 +708,7 @@
 				const data = await call("shift_totals");
 				$("totals").textContent = data.sales_count + " продаж · " + data.quantity + " шт. · Оборот " + money(data.total);
 				$("payment-totals").replaceChildren(...data.payments.map((line) => node("p",
-					line.name + " · " + money(line.net) + (line.refunds ? " · Возвраты " + money(line.refunds) : "") + (line.cash ? " · Ожидается " + money(line.expected) : ""))));
+					tenderLabel(line.name) + " · " + money(line.net) + (line.refunds ? " · Возвраты " + money(line.refunds) : "") + (line.cash ? " · Ожидается " + money(line.expected) : ""))));
 			}
 		} catch (error) { say(message(error)); }
 	}
@@ -510,7 +720,7 @@
 		const fields = node("div", null);
 		const cash = node("select", null, { "aria-label": "Наличный способ оплаты" });
 		const modes = context.payment_options.filter((mode) => mode.cash);
-		for (const mode of modes) opt(cash, mode.name, mode.name);
+		for (const mode of modes) opt(cash, mode.name, tenderLabel(mode.name));
 		const opening = node("input", null, { type: "number", min: "0", step: "0.01", required: "",
 			"aria-label": "Наличные при открытии" });
 		opening.value = "0";
@@ -534,6 +744,7 @@
 	$("close").onclick = async () => {
 		await scan.idle();
 		try {
+			if (read("adjustment")) throw new Error("Проверьте незавершённый возврат.");
 			if (pending) throw new Error("Сначала выясните результат отправленной продажи.");
 			const summary = await call("closing_preview");
 			const fields = node("div", null);
@@ -541,18 +752,20 @@
 			const controls = new Map();
 			fields.append(table(["Оплата", "Начало", "Продажи", "Доплаты", "Возвраты", "Ожидается", "Факт", "Расхождение"], summary.payments.map((row) => {
 				const input = node("input", null, { type: "number", class: "pos-number", min: "0", step: "0.01",
-					required: "", "aria-label": "Факт " + row.name });
+					required: "", "aria-label": "Факт " + tenderLabel(row.name) });
+				if (!row.cash) input.removeAttribute("min");
 				const diff = node("span", "—");
 				input.oninput = () => {
 					diff.textContent = input.value === "" ? "—" : money(decimal(input.valueAsNumber - row.expected));
 				};
 				controls.set(row.name, input);
-				return [row.name, money(row.opening), money(row.sales), money(row.exchange_receipts),
+				return [tenderLabel(row.name), money(row.opening), money(row.sales), money(row.exchange_receipts),
 					money(row.refunds), money(row.expected), input, diff];
 			})));
 			show("Закрыть смену", fields, [button("Подтвердить закрытие", async () => {
 				if ([...controls.values()].some((input) => !input.reportValidity())) return;
-				if (pending) throw new Error("Сначала выясните результат отправленной продажи.");
+				if (read("adjustment")) throw new Error("Проверьте незавершённый возврат.");
+			if (pending) throw new Error("Сначала выясните результат отправленной продажи.");
 				await call("close_shift", { shift: summary.shift, counted: Object.fromEntries([...controls].map(
 					([mode, input]) => [mode, input.valueAsNumber])) }, true);
 				save("cart", null);
@@ -576,7 +789,12 @@
 		$("totals").textContent = "";
 		$("payment-totals").replaceChildren();
 		$("payment").replaceChildren();
-		for (const mode of context.payment_options) opt($("payment"), mode.name, mode.name);
+		for (const mode of context.payment_options) opt($("payment"), mode.name, tenderLabel(mode.name));
+		if (!context.payment_options.some(mode => tenderLabel(mode.name) === "Перевод на карту")) {
+			const transfer = new Option("Перевод на карту · требуется настройка", "");
+			transfer.disabled = true;
+			$("payment").add(transfer);
+		}
 		const fallback = context.payment_options.find((mode) => mode.default);
 		if (fallback) $("payment").value = fallback.name;
 		renderCart();
@@ -589,6 +807,8 @@
 				await discountState(saved);
 			}
 		}
+		$("retry").hidden = !read("adjustment");
+		if (context.shift && !pending && document.activeElement === document.body) $("scan").focus();
 		if (pending) await recover(false);
 		await loadShifts();
 		await refreshHistory();

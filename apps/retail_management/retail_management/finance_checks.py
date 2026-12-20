@@ -1,6 +1,8 @@
 """Stage 12 integration checks against ERPNext on a synthetic MariaDB site."""
 
+import json
 from contextlib import ExitStack
+from decimal import Decimal
 from unittest.mock import patch
 
 import frappe
@@ -68,8 +70,10 @@ def run():
 			return _rpc(owner, ORIGIN, "finance_operations.post", request(operation, data), code=code)
 
 		def report(store=""):
-			return _rpc(owner, ORIGIN, "finance.report",
+			data = _rpc(owner, ORIGIN, "finance.report",
 				query={"company": COMPANY, "from_date": date, "to_date": date, "store": store})
+			# Keep exact cents even when a prior partial refund crossed a float exponent boundary.
+			return json.loads(json.dumps(data), parse_float=Decimal)
 
 		def category(kind, expense_account):
 			return submit("category", {"name": "", "title": kind + " " + tag, "account": expense_account,
@@ -251,7 +255,7 @@ def run():
 		other_context = pos_checks._get(other, "context")
 		outlet = frappe.db.get_value(STORE, centers[1], "pos_template")
 		if other_context["outlet"] != outlet:
-			_rpc(owner, ORIGIN, "staff.move", {"user": CASHIERS[1], "outlet": outlet})
+			_rpc(owner, ORIGIN, "staff.move", {"user": frappe.db.get_value("User", {"email": CASHIERS[1]}, "name"), "outlet": outlet})
 		pos_checks._raw(other, "open_shift", {"opening": 0})
 		baseline = report()
 		pos_checks._provision(items[0], 1, rate=1500)
@@ -303,8 +307,8 @@ def run():
 				query={"sale": sale})["lines"][0]["row"], "qty": 1, "condition": "damaged"}], "key": _key()})
 		damaged = report()
 		assert damaged["totals"]["net_cost"] - baseline["totals"]["net_cost"] == -1500
-		assert damaged["totals"]["stock_losses"] - baseline["totals"]["stock_losses"] == 1500
-		_pass(12, "возврат брака восстанавливает себестоимость и отражает ровно одно списание")
+		assert damaged["totals"]["stock_losses"] == baseline["totals"]["stock_losses"]
+		_pass(12, "возврат брака восстанавливает себестоимость и не создаёт потерь до решения владельца")
 
 		baseline = report()
 
@@ -329,8 +333,8 @@ def run():
 		native = _rpc(owner, ORIGIN, "returns_views.financial",
 			query={"from_date": date, "to_date": date, "store": centers[0]})
 		point = report(centers[0])
-		assert sum(row["net_revenue"] for row in native) == point["totals"]["net_revenue"]
-		assert sum(row["net_cost"] for row in native) == point["totals"]["net_cost"]
+		assert sum(Decimal(str(row["net_revenue"])) for row in native) == point["totals"]["net_revenue"]
+		assert sum(Decimal(str(row["net_cost"])) for row in native) == point["totals"]["net_cost"]
 		frappe.db.rollback()
 		for detail in (x for x in point["details"] if "sales" in x or "returns" in x):
 			expected = detail.get("restored", 0) - detail.get("cost", 0)

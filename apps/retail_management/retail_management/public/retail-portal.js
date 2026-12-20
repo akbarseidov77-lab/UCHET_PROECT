@@ -31,3 +31,7 @@ document.querySelector("#retail-logout").addEventListener("click", async () => {
 		showError(error);
 	}
 });
+
+function tenderLabel(value) {
+	return (value || "").replace(/^(Наличные|Карта|СБП|Перевод на карту) (магазина|RT2)$/iu, "$1");
+}
