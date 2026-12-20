@@ -1,7 +1,10 @@
 {% extends "templates/retail_portal.html" %}
 {% block page %}
 <link rel="stylesheet" href="/assets/retail_management/retail-pos.css">
+<link rel="stylesheet" href="/assets/retail_management/retail-attendance.css">
 <script defer src="/assets/retail_management/retail-pos.js"></script>
+<script defer src="/assets/retail_management/retail-attendance-common.js"></script>
+<script defer src="/assets/retail_management/retail-attendance-pos.js"></script>
 <div id="retail-cashier">
 	<section class="pos-context" aria-label="Торговая точка и смена">
 		<div><strong id="pos-outlet"></strong><p id="pos-identity"></p></div>
@@ -64,6 +67,15 @@
 			</footer>
 		</section>
 	</div>
+	<section id="attendance-pos">
+		<details open>
+			<summary>Посещаемость</summary>
+			<div class="attendance-counters"></div>
+			<p class="attendance-note">Один подсчёт на точку. Считайте людей по одному разу за день. Покупатель может не примерять одежду.</p>
+			<p role="status"></p>
+			<button type="button" data-retry hidden>Повторить сохранение</button>
+		</details>
+	</section>
 	<section class="pos-history">
 		<h2>Мои продажи</h2>
 		<p id="pos-totals"></p>

@@ -11,6 +11,7 @@ sitemap = False
 
 
 def get_context(context):
+	context.dashboard_attendance = OWNER_ROLE in frappe.get_roles()
 	context.dashboard_excel = bool({EXCEL_ROLE, OWNER_ROLE} & set(frappe.get_roles()))
 	if finance.ROLE in frappe.get_roles() and OWNER_ROLE not in frappe.get_roles():
 		authenticate(finance.ROLE, "/retail-owner")

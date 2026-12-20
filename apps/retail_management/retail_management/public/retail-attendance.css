@@ -1,0 +1,28 @@
+#attendance-pos { margin-block: 1rem; padding: .8rem 1rem; }
+#attendance-pos summary { font-weight: 650; cursor: pointer; }
+.attendance-counters { display: flex; flex-wrap: wrap; gap: .8rem 1.5rem; margin-top: .7rem; }
+.attendance-counter label { display: block; margin-bottom: .3rem; }
+.attendance-counter > div { display: flex; align-items: center; gap: .3rem; }
+.attendance-counter input { width: 5.6rem; text-align: center; }
+.attendance-counter button { min-width: 2.7rem; }
+.attendance-note { font-size: .9rem; color: #455866; }
+#attendance-pos p { margin: .5rem 0 0; }
+.attendance-page { display: grid; gap: 1rem; }
+.attendance-page [hidden], #attendance-pos [hidden] { display: none; }
+.attendance-page h3 { font-size: 1.05rem; }
+.attendance-page output { display: block; margin-block: .7rem; }
+.attendance-page table { min-width: 34rem; }
+.attendance-chart {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+	gap: .2rem 1.1rem;
+	max-height: 26rem;
+	overflow: auto;
+	padding: .2rem;
+}
+.attendance-bar { display: grid; grid-template-columns: 5rem 1fr 3.8rem; align-items: center; gap: .4rem; }
+.attendance-bar span { font-size: .86rem; }
+.attendance-track { height: .65rem; background: #edf3f5; border-radius: .25rem; overflow: hidden; }
+.attendance-track span { display: block; height: 100%; background: #087b6d; }
+.attendance-mappings { margin-top: .8rem; }
+.attendance-fields input[type=number] { width: 7rem; }

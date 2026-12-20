@@ -777,6 +777,7 @@
 	};
 	async function load() {
 		context = await call("context");
+		document.dispatchEvent(new Event("retail-shift-context"));
 		access = true;
 		cart.clear();
 		pending = read("pending");

@@ -1,0 +1,55 @@
+{% extends "templates/retail_portal.html" %}
+{% block page %}
+<link rel="stylesheet" href="/assets/retail_management/retail-attendance.css">
+<script defer src="/assets/retail_management/retail-attendance-common.js"></script>
+<script defer src="/assets/retail_management/retail-attendance-owner.js"></script>
+<p><a href="/retail-owner">Кабинет владельца</a></p>
+<div class="attendance-page">
+	<section>
+		<form id="attendance-report">
+			<div class="staff-fields">
+				<label>Организация<select name="company"></select></label>
+				<label>Торговая точка<select name="store"></select></label>
+				<label>Начало периода<input name="start" type="date" required></label>
+				<label>Конец периода<input name="end" type="date" required></label>
+			</div>
+			<details>
+				<summary>Выбрать период сравнения</summary>
+				<div class="staff-fields">
+					<label>Начало сравнения<input name="previous_start" type="date"></label>
+					<label>Конец сравнения<input name="previous_end" type="date"></label>
+				</div>
+			</details>
+			<button type="submit">Показать</button>
+		</form>
+		<p class="attendance-note">Без выбранных дат сравниваем с предыдущим периодом той же длины. Тире обозначает отсутствие данных или знаменателя. Выручка на посетителя учитывает возвраты и только дни с известной посещаемостью.</p>
+		<output id="attendance-status" role="status"></output>
+		<div id="attendance-results"></div>
+	</section>
+	<section>
+		<h2>Исправить итог дня</h2>
+		<form id="attendance-correction">
+			<div class="staff-fields">
+				<label>Торговая точка<select name="store" required></select></label>
+				<label>Дата<input name="date" type="date" required></label>
+				<button type="submit">Открыть день</button>
+			</div>
+		</form>
+		<output id="attendance-edit-status" role="status"></output>
+		<div id="attendance-day"></div>
+	</section>
+	<section>
+		<h2>Историческая посещаемость из Excel</h2>
+		<p class="attendance-note">Выберите книгу XLSX и итоговый лист одной точки. В первой строке должны быть заголовки. На каждый день нужна одна строка. Пустая ячейка означает отсутствие наблюдения.</p>
+		<form id="attendance-import">
+			<div class="staff-fields">
+				<label>Торговая точка<select name="store" required></select></label>
+				<label>Книга Excel<input name="file" type="file" accept=".xlsx" required></label>
+				<button type="submit">Прочитать книгу</button>
+			</div>
+		</form>
+		<output id="attendance-import-status" role="status"></output>
+		<div id="attendance-import-plan"></div>
+	</section>
+</div>
+{% endblock %}
