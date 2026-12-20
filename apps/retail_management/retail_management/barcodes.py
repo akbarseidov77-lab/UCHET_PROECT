@@ -123,6 +123,10 @@ def preferred(rows):
 
 
 def protect_codes(doc, method=None):
+	from retail_management.label_codes import MATRIX_CODE
+
+	if doc.is_new() and any(MATRIX_CODE.fullmatch(value or "") for value in (doc.name, doc.item_code)):
+		frappe.throw("Этот формат артикула зарезервирован для внутреннего Data Matrix.")
 	if not frappe.get_meta("Item Barcode").has_field(INTERNAL):
 		return
 	previous = {}
@@ -143,6 +147,8 @@ def protect_codes(doc, method=None):
 	internal = 0
 	for code, row in rows.items():
 		old = previous.get(code, {})
+		if code not in previous and (MATRIX_CODE.fullmatch(code or "") or "\x1d" in (code or "")):
+			frappe.throw("Внутренние Data Matrix и коды маркировки хранятся в отдельном реестре.")
 		issued = frappe.flags.retail_barcode_issuance == (doc.name, code)
 		if INTERNAL_PATTERN.fullmatch(code or "") and code not in previous and not issued:
 			frappe.throw("Этот диапазон зарезервирован для генерации внутренних штрихкодов.")
@@ -244,6 +250,8 @@ def generate(**fields):
 
 @_endpoint("POST", retry=True)
 def supplier_code(**fields):
+	from retail_management.label_codes import MATRIX_CODE
+
 	_fields(fields, ("company", "sku", "code", "format", "preferred"))
 	company(fields["company"])
 	doc = locked_item(_text(fields["sku"]))
@@ -254,7 +262,7 @@ def supplier_code(**fields):
 	flag = fields["preferred"]
 	if type(flag) is not bool or not valid_code(code, fmt):
 		_fail("invalid_barcode", "Проверьте формат, длину и контрольную цифру штрихкода.")
-	if INTERNAL_PATTERN.fullmatch(code):
+	if INTERNAL_PATTERN.fullmatch(code) or MATRIX_CODE.fullmatch(code):
 		_fail("reserved_code", "Этот диапазон зарезервирован для генерации внутренних штрихкодов.", 409)
 	existing = frappe.db.get_value("Item Barcode", {"barcode": code}, ["parent", "barcode"], as_dict=True)
 	related = registered_parent(code) if not existing else existing.parent
@@ -293,6 +301,10 @@ def choose_code(**fields):
 def registered_parent(code):
 	parent = frappe.db.get_value("Item Barcode", {"barcode": code, "parenttype": "Item"}, "parent")
 	if parent:
+		return parent
+	from retail_management.label_codes import alias_parent
+
+	if parent := alias_parent(code):
 		return parent
 	# Some readers return UPC-A as the equivalent EAN-13 with one extra zero.
 	if not frappe.get_meta("Item Barcode").has_field(FORMAT):

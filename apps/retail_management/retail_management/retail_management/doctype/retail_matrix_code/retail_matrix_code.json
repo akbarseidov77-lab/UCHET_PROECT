@@ -1,0 +1,28 @@
+{
+ "doctype": "DocType",
+ "module": "Retail Management",
+ "name": "Retail Matrix Code",
+ "engine": "InnoDB",
+ "autoname": "Prompt",
+ "permissions": [],
+ "field_order": [
+  "sku",
+  "code"
+ ],
+ "fields": [
+  {
+   "fieldname": "sku",
+   "fieldtype": "Link",
+   "label": "sku",
+   "options": "Item",
+   "unique": 1,
+   "search_index": 1
+  },
+  {
+   "fieldname": "code",
+   "fieldtype": "Data",
+   "label": "code",
+   "unique": 1
+  }
+ ]
+}

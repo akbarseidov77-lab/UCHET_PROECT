@@ -9,6 +9,8 @@
 	let directSku = params.get("sku") || "";
 	let setup, listing, page = 1, view = params.get("history") ? "history" : "items";
 	let pending = Promise.resolve();
+	const kinds = {label: "Линейная этикетка", price: "Ценник со штрихкодом", plain_price: "Обычный ценник",
+		matrix: "Data Matrix + Code 128", marked: "Маркировка"};
 
 	function node(tag, text, attrs = {}) {
 		const el = document.createElement(tag);
@@ -19,7 +21,15 @@
 	function task(action) {
 		pending = pending.then(async () => {
 			notice.hidden = true;
-			try { await action(); } catch (error) { showError(error); }
+			$("dialog-error").hidden = true;
+			try {
+				await action();
+			} catch (error) {
+				if (dialog.open) {
+					$("dialog-error").textContent = error instanceof TypeError ? "Нет связи с сервером." : error.message;
+					$("dialog-error").hidden = false;
+				} else showError(error);
+			}
 		});
 		return pending;
 	}
@@ -111,6 +121,9 @@
 			else el.value = value;
 		}
 		customFields();
+		$("kind").querySelector('[value="marked"]').hidden = !setup.can_mark;
+		$("artwork").hidden = !setup.can_mark;
+		if (!setup.can_mark && $("kind").value === "marked") $("kind").value = "label";
 	}
 	function selectionInfo() {
 		const defaultQty = listing.receipt_copies;
@@ -153,7 +166,7 @@
 		const checkbox = node("input", null, { type: "checkbox", "aria-label": "Выбрать " + row.name });
 		const code = node("select", null, { "aria-label": "Код печати " + row.name });
 		select(code, row.codes.filter((entry) => entry.format).map((entry) => [entry.code, entry.code]), "Предпочтительный");
-		quantity.value = selected.get(row.name)?.copies ?? Math.max(1, row.default_copies ?? 1);
+		quantity.value = selected.get(row.name)?.copies ?? (row.default_copies ?? 1);
 		checkbox.checked = selected.has(row.name);
 		code.value = selected.get(row.name)?.code ?? "";
 		const entry = () => ({ sku: row.name, copies: quantity.valueAsNumber, code: code.value });
@@ -174,7 +187,7 @@
 		const actions = node("div", null, { class: "staff-actions" });
 		actions.append(button("Сгенерировать штрихкод", () => generate({ scope: "selected", skus: [row.name], value: "" })),
 			button("Код поставщика", () => supplier(row)),
-			button($("kind").value === "price" ? "Напечатать ценник" : "Напечатать этикетку", () =>
+			button(["price", "plain_price"].includes($("kind").value) ? "Напечатать ценник" : "Напечатать этикетку", () =>
 				prepare([entry()])));
 		if (row.codes.length > 1) actions.append(button("Предпочесть выбранный код", async () => {
 			if (!code.value) throw new Error("Выберите код печати в строке.");
@@ -192,7 +205,7 @@
 			listing = await request("labels.history", { company: setup.company, page });
 			$("body").replaceChildren(table(["Сформировано", "Пользователь", "Поступление", "Вид", "Макет", "Тираж"],
 				listing.rows.map((row) => [button(row.creation, () => preview(row.name)),
-					row.owner, row.receipt, row.kind === "price" ? "Ценник" : "Этикетка", row.template_name, row.copies])));
+					row.owner, row.receipt, kinds[row.kind] || row.kind, row.template_name, row.copies])));
 			info("Сформированные PDF. Факт физической печати не фиксируется.");
 			$("receipt").hidden = true;
 		} else {
@@ -207,9 +220,11 @@
 		}
 		$("history").textContent = view === "history" ? "Вернуться к товарам" : "Журнал заданий";
 		for (const btn of [$("prepare"), $("generate")]) btn.hidden = view === "history";
+		$("bulk").hidden = view === "history" || $("kind").value === "marked";
+		$("import").hidden = view === "history" || !setup.can_mark;
 		pageControls();
 	}
-	async function preview(job) {
+	async function preview(job, run) {
 		const company = setup.company;
 		const result = await request("labels.details", { company, job });
 		const url = "/api/method/retail_management.labels.pdf?" + new URLSearchParams({ company, job });
@@ -217,26 +232,133 @@
 		content.append(node("p", "Тираж " + result.copies + " экз." + (result.receipt ? " · " + result.receipt : "")));
 		if (result.rows.some((row) => row.price === null)) content.append(node("p",
 			"Для некоторых товаров отсутствует действующая розничная цена."));
-		content.append(table(["Артикул", "Штрихкод", "Цена на момент формирования", "Тираж", "Повторная печать"],
-			result.rows.map((row) => [row.sku, row.code, money(row.price, result.currency), row.copies,
+		if (run?.length > 1) {
+			const links = node("div", null, {class: "catalog-actions"});
+			run.forEach((part, index) => links.append(button("Часть " + (index + 1) + " · " + part.copies + " шт.",
+				() => preview(part.job, run))));
+			content.append(links);
+		}
+		content.append(table(["Артикул", "Линейный код", "Data Matrix или экземпляр", "Цена на момент формирования", "Тираж", "Повторная печать"],
+			result.rows.map((row) => [row.sku, row.code, row.matrix || (row.unit ? row.gtin + " · " + row.serial : null), money(row.price, result.currency), row.copies,
 				button("Повторить одну", async () => {
-					const repeat = await request("labels.repeat_one", { company, job, sku: row.sku }, true, true);
+					const repeat = await request("labels.repeat_one", { company, job, sku: row.sku, ...(row.unit ? {unit: row.unit} : {}) }, true, true);
 					await preview(repeat.job);
 				})])));
 		content.append(node("p", "Первый лист задания"),
 			node("img", null, { class: "labels-proof", alt: "Первый лист задания печати",
 				src: "/api/method/retail_management.labels.preview?" + new URLSearchParams({ company, job }) }));
 		const link = node("a", "Открыть PDF для печати", { href: url, target: "_blank", rel: "noopener" });
-		show("Предварительный просмотр", content, [link]);
+		const download = node("a", "Скачать PDF", {href: url, download: "labels-" + job + ".pdf"});
+		show("Предварительный просмотр", content, [link, download]);
 	}
-	async function prepare(items) {
+	async function prepare(items, extra = {}) {
+		if ($("kind").value === "marked" && !extra.units) return markedPicker(items.length === 1 ? items[0].sku : "");
 		if (items.some((row) => !Number.isInteger(row.copies) || row.copies <= 0)) {
 			throw new Error("Укажите целый положительный тираж.");
 		}
 		const receipt = filter.elements.receipt.value.trim();
 		const result = await request("labels.prepare", { ...context(), receipt, items, settings: styleValue(),
-			kind: $("kind").value }, true, true);
-		await preview(result.job);
+			kind: $("kind").value, ...extra }, true, true);
+		await preview(result.job, result.jobs);
+	}
+	function field(label, input) {
+		const wrapper = node("label", label + " ");
+		wrapper.append(input);
+		return wrapper;
+	}
+	function bulkPicker() {
+		if (!context().store) throw new Error("Выберите торговую точку.");
+		const scope = node("select", null);
+		select(scope, [["stock", "Весь остаток точки"], ["model", "Варианты модели"], ["category", "Категория"]]);
+		const value = node("input", null, {maxlength: 140});
+		scope.onchange = () => {
+			value.disabled = scope.value === "stock";
+			value.value = filter.elements[scope.value]?.value || "";
+		};
+		if (filter.elements.model.value) scope.value = "model";
+		else if (filter.elements.category.value) scope.value = "category";
+		scope.onchange();
+		const content = node("div", null, {class: "staff-fields"});
+		content.append(field("Область", scope), field("Модель или категория", value),
+			node("p", "Тираж будет рассчитан по фактическим остаткам всех товаров в отборе."));
+		show("Печать по остатку", content, [button("Сформировать PDF", () =>
+			prepare([], {bulk: {scope: scope.value, value: value.value.trim()}}))]);
+	}
+	async function markedPicker(sku) {
+		const point = context();
+		if (!point.store) throw new Error("Выберите торговую точку.");
+		const receipt = filter.elements.receipt.value.trim();
+		const picked = new Set();
+		async function browse(unitPage = 1) {
+			const data = await request("label_codes.units", {...point, sku, receipt, page: unitPage});
+			const content = node("div", null);
+			const count = node("p", "Выбрано " + picked.size + " экземпляров");
+			const rows = data.rows.map(row => {
+				const check = node("input", null, {type: "checkbox", "aria-label": row.sku + " " + row.serial});
+				check.checked = picked.has(row.name);
+				check.onchange = () => {
+					if (check.checked) picked.add(row.name);
+					else picked.delete(row.name);
+					count.textContent = "Выбрано " + picked.size + " экземпляров";
+				};
+				return [check, row.sku, row.gtin, row.serial, row.receipt];
+			});
+			content.append(count, table(["Выбрать", "Артикул", "GTIN", "Серия", "Поступление"], rows));
+			if (unitPage > 1) content.append(button("Назад", () => browse(unitPage - 1)));
+			if (data.next) content.append(button("Далее", () => browse(unitPage + 1)));
+			show("Экземпляры с маркировкой", content, [button("Сформировать PDF", () => prepare([], {units: [...picked]}))]);
+		}
+		await browse();
+	}
+	function fileBase64(file, maxSize) {
+		if (!file || !file.size || file.size > maxSize) throw new Error("Выберите файл допустимого размера.");
+		return new Promise((resolve, reject) => {
+			const reader = new FileReader();
+			reader.onload = () => resolve(reader.result.split(",")[1]);
+			reader.onerror = () => reject(new Error("Не удалось прочитать файл."));
+			reader.readAsDataURL(file);
+		});
+	}
+	function logoDialog(kind) {
+		const file = node("input", null, {type: "file", accept: "image/png,image/jpeg,image/webp"});
+		const content = field("PNG, JPEG или WebP до 2 МБ", file);
+		const save = async image => {
+			await request("label_codes.save_logo", {company: setup.company, kind, image}, true);
+			dialog.close(); info(image ? "Эмблема сохранена." : "Эмблема удалена.");
+		};
+		show(kind === "shop" ? "Эмблема магазина" : "Эмблема «Честный знак»", content, [
+			button("Загрузить", async () => save(await fileBase64(file.files[0], 2000000))),
+			button("Удалить загруженную эмблему", () => {
+				if (confirm("Удалить эмблему для новых заданий?")) return save(null);
+			}),
+		]);
+	}
+	function importDialog() {
+		if (!context().store) throw new Error("Выберите торговую точку для импорта.");
+		const sku = node("input", null, {maxlength: 140});
+		sku.value = directSku || ([...selected.keys()].length === 1 ? [...selected.keys()][0] : "");
+		const book = node("input", null, {type: "file", accept: ".txt,.json"});
+		const confirmation = node("input", null, {type: "checkbox"});
+		const content = node("div", null, {class: "staff-fields"});
+		content.append(field("Артикул экземпляров", sku), field("Файл TXT или JSON", book),
+			field("Коды получены из доверенного источника и относятся к этому артикулу", confirmation),
+			node("p", "TXT содержит по одному коду на строку с исходными разделителями GS. JSON содержит массив исходных строк."));
+		show("Импорт полученных кодов маркировки", content, [button("Импортировать", async () => {
+			const file = book.files[0];
+			if (!file || file.size > 150000 || !confirmation.checked || !sku.value.trim())
+				throw new Error("Укажите артикул, выберите файл и подтвердите происхождение кодов.");
+			const source = await file.text();
+			const raw = file.name.toLowerCase().endsWith(".json") ? JSON.parse(source) :
+				source.split(/\r?\n/).filter(line => line.length);
+			if (!Array.isArray(raw) || raw.some(value => typeof value !== "string" || /[^\x1d\x21-\x7e]/.test(value)))
+				throw new Error("В файле нужны исходные строки GS1 с разделителями GS.");
+			const result = await request("label_codes.import_units", {...context(), sku: sku.value.trim(),
+				receipt: filter.elements.receipt.value.trim(), codes: raw.map(value => btoa(value)), confirmed: true}, true);
+			dialog.close();
+			$("kind").value = "marked";
+			await load();
+			info("Добавлено " + result.inserted + " · Совпало " + result.unchanged);
+		})]);
 	}
 	filter.onsubmit = (event) => {
 		event.preventDefault();
@@ -265,9 +387,14 @@
 	$("suffix").onchange = () => RetailScanner.setSuffix($("suffix").value);
 	$("kind").onchange = () => task(load);
 	$("prepare").onclick = () => task(() => {
+		if ($("kind").value === "marked") return markedPicker(selected.size === 1 ? [...selected.keys()][0] : directSku);
 		if (!selected.size) throw new Error("Выберите позиции и тираж.");
 		return prepare([...selected.values()]);
 	});
+	$("bulk").onclick = () => task(bulkPicker);
+	$("import").onclick = () => task(importDialog);
+	$("shop-logo").onclick = () => task(() => logoDialog("shop"));
+	$("mark-logo").onclick = () => task(() => logoDialog("mark"));
 	$("receipt").onclick = () => task(() => prepare([]));
 	$("generate").onclick = () => task(() => {
 		const box = node("div", null, { class: "staff-fields" });

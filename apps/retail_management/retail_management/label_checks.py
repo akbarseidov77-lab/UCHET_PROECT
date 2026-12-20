@@ -199,7 +199,7 @@ def run(artifacts):
 		docs["receipt-a4"] = {"job": all_labels["job"], "width": 210, "height": 297, "rows": info["rows"]}
 		print("PASS 10 exactly 20 receipt labels across five variants", flush=True)
 		line = [{"sku": primary, "copies": 2, "code": upc}]
-		partial = print_job(line, receipt=first)
+		partial = print_job(line, receipt=first, settings={**DEFAULTS, "template": "40x30"})
 		assert partial["copies"] == 2 and baseline == native_counts()
 		docs["label-40x30"] = {"job": partial["job"], "width": 40, "height": 30,
 			"rows": get("labels.details", job=partial["job"])["rows"]}

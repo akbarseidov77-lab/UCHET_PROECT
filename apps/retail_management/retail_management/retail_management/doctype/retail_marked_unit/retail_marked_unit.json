@@ -1,0 +1,62 @@
+{
+ "doctype": "DocType",
+ "module": "Retail Management",
+ "name": "Retail Marked Unit",
+ "engine": "InnoDB",
+ "autoname": "Prompt",
+ "permissions": [],
+ "field_order": [
+  "company",
+  "store",
+  "sku",
+  "receipt",
+  "gtin",
+  "serial",
+  "payload"
+ ],
+ "fields": [
+  {
+   "fieldname": "company",
+   "fieldtype": "Link",
+   "label": "company",
+   "options": "Company",
+   "search_index": 1
+  },
+  {
+   "fieldname": "store",
+   "fieldtype": "Link",
+   "label": "store",
+   "options": "Retail Store",
+   "search_index": 1
+  },
+  {
+   "fieldname": "sku",
+   "fieldtype": "Link",
+   "label": "sku",
+   "options": "Item",
+   "search_index": 1
+  },
+  {
+   "fieldname": "receipt",
+   "fieldtype": "Link",
+   "label": "receipt",
+   "options": "Purchase Receipt",
+   "search_index": 1
+  },
+  {
+   "fieldname": "gtin",
+   "fieldtype": "Data",
+   "label": "gtin"
+  },
+  {
+   "fieldname": "serial",
+   "fieldtype": "Data",
+   "label": "serial"
+  },
+  {
+   "fieldname": "payload",
+   "fieldtype": "Long Text",
+   "label": "payload"
+  }
+ ]
+}

@@ -1,0 +1,32 @@
+{
+ "doctype": "DocType",
+ "module": "Retail Management",
+ "name": "Retail Label Artwork",
+ "engine": "InnoDB",
+ "autoname": "Prompt",
+ "permissions": [],
+ "field_order": [
+  "company",
+  "shop_logo",
+  "mark_logo"
+ ],
+ "fields": [
+  {
+   "fieldname": "company",
+   "fieldtype": "Link",
+   "label": "company",
+   "options": "Company",
+   "search_index": 1
+  },
+  {
+   "fieldname": "shop_logo",
+   "fieldtype": "Long Text",
+   "label": "shop_logo"
+  },
+  {
+   "fieldname": "mark_logo",
+   "fieldtype": "Long Text",
+   "label": "mark_logo"
+  }
+ ]
+}

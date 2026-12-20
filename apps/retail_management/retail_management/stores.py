@@ -269,15 +269,15 @@ def search(**fields):
 	store = _get_store(fields["store"], _companies())
 	term = _text(fields["query"], 80)
 	item = frappe.qb.DocType("Item")
-	barcode = frappe.qb.DocType("Item Barcode")
+	from retail_management.barcodes import registered_parent
 	bin_doc = frappe.qb.DocType("Bin")
-	codes = frappe.qb.from_(barcode).select(barcode.parent).where(barcode.barcode == term)
+	sku = registered_parent(term) or ""
 	mask = "%" + term.lower().replace("%", "").replace("_", "") + "%"
 	return (frappe.qb.from_(item).join(bin_doc).on(bin_doc.item_code == item.name)
 		.select(item.item_code, item.item_name, bin_doc.actual_qty)
 		.where((bin_doc.warehouse == store.warehouse) & (bin_doc.actual_qty > 0)
 			& (item.disabled == 0) & (item.is_stock_item == 1) & (item.has_variants == 0)
-			& (Lower(item.item_code).like(mask) | Lower(item.item_name).like(mask) | item.name.isin(codes)))
+			& (Lower(item.item_code).like(mask) | Lower(item.item_name).like(mask) | (item.name == sku)))
 		.orderby(item.item_code).limit(30).run(as_dict=True))
 
 
