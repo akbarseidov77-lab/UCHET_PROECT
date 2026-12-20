@@ -1,0 +1,60 @@
+{
+ "doctype": "DocType",
+ "name": "Retail Attendance Event",
+ "module": "Retail Management",
+ "autoname": "Prompt",
+ "engine": "InnoDB",
+ "field_order": [
+  "attendance",
+  "shift",
+  "action",
+  "reason",
+  "before_state",
+  "after_state",
+  "fingerprint"
+ ],
+ "fields": [
+  {
+   "fieldname": "attendance",
+   "fieldtype": "Link",
+   "label": "День учёта",
+   "options": "Retail Attendance Day",
+   "reqd": 1,
+   "search_index": 1
+  },
+  {
+   "fieldname": "shift",
+   "fieldtype": "Link",
+   "label": "Смена",
+   "options": "POS Opening Entry"
+  },
+  {
+   "fieldname": "action",
+   "fieldtype": "Data",
+   "label": "Действие"
+  },
+  {
+   "fieldname": "reason",
+   "fieldtype": "Small Text",
+   "label": "Причина"
+  },
+  {
+   "fieldname": "before_state",
+   "fieldtype": "Long Text",
+   "label": "До"
+  },
+  {
+   "fieldname": "after_state",
+   "fieldtype": "Long Text",
+   "label": "После"
+  },
+  {
+   "fieldname": "fingerprint",
+   "fieldtype": "Data",
+   "label": "Параметры запроса"
+  }
+ ],
+ "permissions": [],
+ "sort_field": "creation",
+ "sort_order": "DESC"
+}

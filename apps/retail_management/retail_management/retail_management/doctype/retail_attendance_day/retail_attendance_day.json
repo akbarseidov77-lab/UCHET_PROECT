@@ -1,0 +1,50 @@
+{
+ "doctype": "DocType",
+ "name": "Retail Attendance Day",
+ "module": "Retail Management",
+ "autoname": "Prompt",
+ "engine": "InnoDB",
+ "field_order": [
+  "store",
+  "day",
+  "counters",
+  "revision",
+  "writer_shift"
+ ],
+ "fields": [
+  {
+   "fieldname": "store",
+   "fieldtype": "Link",
+   "label": "Точка",
+   "options": "Retail Store",
+   "reqd": 1,
+   "search_index": 1
+  },
+  {
+   "fieldname": "day",
+   "fieldtype": "Date",
+   "label": "Дата",
+   "reqd": 1,
+   "search_index": 1
+  },
+  {
+   "fieldname": "counters",
+   "fieldtype": "Long Text",
+   "label": "Значения"
+  },
+  {
+   "fieldname": "revision",
+   "fieldtype": "Int",
+   "label": "Версия"
+  },
+  {
+   "fieldname": "writer_shift",
+   "fieldtype": "Link",
+   "label": "Смена подсчёта",
+   "options": "POS Opening Entry"
+  }
+ ],
+ "permissions": [],
+ "sort_field": "creation",
+ "sort_order": "DESC"
+}
