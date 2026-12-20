@@ -1,6 +1,24 @@
 {% extends "templates/retail_portal.html" %}
 {% block page %}
 <link rel="stylesheet" href="/assets/retail_management/retail-dashboard.css">
+<script defer src="/assets/retail_management/retail-register.js"></script>
+<section id="register-panel">
+	<div class="staff-fields">
+		<label>Моя торговая точка<select id="register-outlet"></select></label>
+		<button id="register-assign">Оформить продажу</button>
+	</div>
+	<details><summary>Настройки кассы и история цен</summary>
+		<p>Лимит 0% оставляет согласование. При 100% кассир сам назначает положительную цену.</p>
+		<div class="staff-fields">
+			<label>Скидка до, %<input id="register-limit" type="number" min="0" max="100" step="0.01" required></label>
+			<label>Перевод на карту · банковский счёт<select id="register-bank"></select></label>
+			<button id="register-save">Сохранить для организации</button>
+		</div>
+		<button id="register-history">История изменений цен</button>
+		<div id="register-changes"></div>
+	</details>
+	<p role="status" id="register-message"></p>
+</section>
 <div class="owner-dashboard" data-excel="{{ '1' if dashboard_excel else '0' }}">
 <details id="dashboard-menu" class="owner-menu" open><summary>Разделы магазина</summary>
 <nav class="owner-nav" aria-label="Разделы магазина">

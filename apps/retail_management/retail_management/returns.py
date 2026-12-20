@@ -16,8 +16,8 @@ from retail_management.store_model import STORE
 CONDITIONS = {"resell", "damaged", "defect", "review"}
 
 
-def _sale(name, *, lock=False):
-	companies = staff._companies()
+def _sale(name, *, lock=False, profile=None):
+	companies = [profile.company] if profile else staff._companies()
 	name = cashier._text(name)
 	values = frappe.db.get_value("Sales Invoice", name,
 		["company", "pos_profile", "is_return", "is_created_using_pos", "retail_exchange_return"], as_dict=True)
@@ -27,6 +27,8 @@ def _sale(name, *, lock=False):
 	warehouse = frappe.db.get_value("POS Profile", values.pos_profile, "warehouse")
 	store = frappe.db.get_value(STORE, {"company": values.company, "warehouse": warehouse},
 		["name", "warehouse", "active", "pos_template", "cost_center"], as_dict=True)
+	if profile and profile.warehouse != warehouse:
+		cashier._fail("forbidden", "Продажа другой торговой точки.", 403)
 	if not store:
 		cashier._fail("configuration", "У продажи нет зарегистрированной торговой точки.", 409)
 	if lock:
@@ -202,24 +204,6 @@ def _preview(doc, store, lines, credit):
 		"margin_change": pos._money(cost - amount), "lines": list(lines.values())}
 
 
-def _write_off(credit):
-	rows = [row for row in credit.items if row.retail_return_condition in ("damaged", "defect")]
-	if not rows:
-		return None
-	account = frappe.db.get_value("Company", credit.company, "stock_adjustment_account")
-	if not account:
-		cashier._fail("configuration", "Назначьте счёт складских списаний организации.", 409)
-	entry = frappe.new_doc("Stock Entry")
-	entry.update({"stock_entry_type": "Material Issue", "purpose": "Material Issue", "company": credit.company,
-		"retail_customer_return": credit.name, "remarks": credit.retail_return_reason})
-	entry.flags.retail_adjustment = True
-	for row in rows:
-		entry.append("items", {"item_code": row.item_code, "qty": -row.qty, "s_warehouse": row.warehouse,
-			"uom": row.uom, "stock_uom": row.stock_uom, "conversion_factor": 1, "allow_zero_valuation_rate": 1,
-			"expense_account": account, "cost_center": row.cost_center})
-	return _save(entry, submit=True).name
-
-
 def _post_credit(doc, store, selected, reason):
 	lines = _plan(doc, selected, lock=True)
 	credit = _prepare_credit(doc, store, lines, reason)
@@ -234,7 +218,7 @@ def _post_credit(doc, store, selected, reason):
 	if -_total(credit) != summary["refund"] or pos._money(credit.outstanding_amount) != -summary["refund"]:
 		cashier._fail("configuration", "Проведённый кредит отличается от рассчитанного обязательства.", 409)
 	cost = ledger_amounts([credit.name]).get(credit.name, 0)
-	return credit, {**summary, "credit": credit.name, "write_off": _write_off(credit), "cost": cost,
+	return credit, {**summary, "credit": credit.name, "write_off": None, "cost": cost,
 		"margin_change": pos._money(cost - summary["refund"]), "outstanding": summary["refund"]}
 
 
@@ -379,6 +363,10 @@ def exchange(**fields):
 	prior = _previous(identity)
 	if prior:
 		return prior
+	return _exchange(doc, store, fields, identity)
+
+
+def _exchange(doc, store, fields, identity, *, register=False):
 	basket = cashier._basket(fields["replacement"])
 	reason = cashier._text(fields["reason"], 500)
 	delta = fields["confirmed_delta"]
@@ -404,7 +392,7 @@ def exchange(**fields):
 	payment = None
 	if delta:
 		payment = _payment(credit if delta < 0 else replacement, credit, store, *_payment_arguments(fields))
-	return _remember(identity, {**result, "outstanding": 0, "replacement": replacement.name, "offset": offset,
+	return _remember(identity, {**({"credit": credit.name, "sale": doc.name} if register else result), "outstanding": 0, "replacement": replacement.name, "offset": offset,
 		"delta": delta, "payment": payment})
 
 
@@ -417,3 +405,42 @@ def exchange_preview(**fields):
 	result = _preview(doc, store, lines, _prepare_credit(doc, store, lines, reason, preview=True))
 	_, snapshot = _replacement(doc, store, cashier._basket(fields["replacement"]))
 	return {**result, "replacement": snapshot, "delta": pos._money(snapshot["total"] - result["refund"])}
+
+
+@cashier._endpoint("POST", retry=True)
+def disposition(**fields):
+	"""One explicit owner decision per quarantined credit line, including legacy issue protection."""
+	cashier._fields(fields, ("sale", "credit", "row", "action", "key"))
+	doc, store = _sale(fields["sale"], lock=True)
+	identity = _id(doc.company, fields["key"], "disposition", fields, namespace="customer_returns")
+	if prior := _previous(identity):
+		return prior
+	action = cashier._text(fields["action"])
+	name = cashier._text(fields["credit"])
+	if action not in ("release", "issue") or not frappe.db.get_value("Sales Invoice",
+		{"name": name, "docstatus": 1, "return_against": doc.name, "is_return": 1,
+			"retail_return_store": store.name}, "name", for_update=True):
+		cashier._fail("credit", "Проверьте исходный возврат.")
+	row = frappe.db.get_value("Sales Invoice Item", {"name": cashier._text(fields["row"]), "parent": name},
+		["name", "item_code", "qty", "stock_qty", "stock_uom", "warehouse", "cost_center",
+			"retail_return_condition"], as_dict=True, for_update=True)
+	if (not row or row.stock_qty >= 0 or row.qty != row.stock_qty
+		or row.retail_return_condition not in ("damaged", "defect", "review")
+		or not frappe.db.get_value("Warehouse", {"name": row.warehouse, "company": doc.company,
+			"retail_quarantine_store": store.name, "disabled": 0}, "name", for_update=True)):
+		cashier._fail("quarantine", "Выберите товар из карантина.")
+	entry = frappe.qb.DocType("Stock Entry")
+	previous = (frappe.qb.from_(entry).select(entry.retail_credit_line)
+		.where((entry.retail_customer_return == name) & (entry.docstatus == 1)).for_update().run())
+	if any(not key or key == row.name for key, in previous):
+		cashier._fail("resolved", "По возврату уже есть складское решение.", 409)
+	purpose = "Material Transfer" if action == "release" else "Material Issue"
+	movement = frappe.new_doc("Stock Entry")
+	movement.update({"company": doc.company, "stock_entry_type": purpose, "purpose": purpose,
+		"retail_customer_return": name, "retail_credit_line": row.name, "remarks": "Карантин · " + name})
+	movement.flags.retail_adjustment = True
+	movement.append("items", {"item_code": row.item_code, "qty": -row.qty, "uom": row.stock_uom,
+		"stock_uom": row.stock_uom, "conversion_factor": 1, "s_warehouse": row.warehouse,
+		"t_warehouse": store.warehouse if action == "release" else None, "cost_center": row.cost_center,
+		"expense_account": frappe.db.get_value("Company", doc.company, "stock_adjustment_account")})
+	return _remember(identity, {"movement": _save(movement, submit=True).name})

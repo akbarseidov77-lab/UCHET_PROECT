@@ -4,6 +4,10 @@ import frappe
 
 CASHIER_ROLE = "Retail Pilot Cashier"
 METHODS = {
+	"retail_management.adjustments.find",
+	"retail_management.adjustments.lines",
+	"retail_management.adjustments.preview",
+	"retail_management.adjustments.submit",
 	"retail_management.cashier.context",
 	"retail_management.cashier.lookup",
 	"retail_management.cashier.search",

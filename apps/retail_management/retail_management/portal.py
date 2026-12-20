@@ -48,7 +48,8 @@ def owner_page(context):
 
 
 def cashier_page(context):
-	authenticate(CASHIER_ROLE, "/retail-cashier")
+	context.is_owner = OWNER_ROLE in frappe.get_roles() and CASHIER_ROLE not in frappe.get_roles()
+	authenticate(OWNER_ROLE if context.is_owner else CASHIER_ROLE, "/retail-cashier")
 	context.title = "Рабочее место кассира"
 	context.csrf_token = frappe.sessions.get_csrf_token()
 

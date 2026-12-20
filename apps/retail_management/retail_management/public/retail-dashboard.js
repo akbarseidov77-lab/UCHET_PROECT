@@ -276,10 +276,10 @@
 					[x.account, ...["opening", "inflow", "outflow", "closing"].map((k) => fmt(x[k]))])),
 			action("Документы движения денег", () => showDetails("cash", "Движение денежных средств")),
 			element("h3", "Оплаты в документах продаж"),
-			table(["Способ оплаты", "Сумма"], state.cash.tenders.map((row) => [row.mode_of_payment, fmt(row.amount)])),
+			table(["Способ оплаты", "Сумма"], state.cash.tenders.map((row) => [tenderLabel(row.mode_of_payment), fmt(row.amount)])),
 			element("h3", "Фактические денежные движения"),
 			table(["Способ или операция", "Направление", "Деньги"], state.cash.modes.map((x) =>
-				[modes[x.label] || x.label, x.direction === "in" ? "Поступление" : "Выбытие", fmt(x.amount)])),
+				[modes[x.label] || tenderLabel(x.label), x.direction === "in" ? "Поступление" : "Выбытие", fmt(x.amount)])),
 			table(["Категория расхода или счёт", "Сумма"], state.expenses.map((x) => [x.label, fmt(x.amount)])),
 			element("h3", "Закупки и поставщики"),
 			element("p", "Поступлений " + fmt(state.purchases.receipts) + " · Вещей " + fmt(state.purchases.qty) +

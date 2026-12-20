@@ -63,6 +63,11 @@ def _sale_predicate(doc):
 	return (doc.is_return == 0) & ((doc.is_created_using_pos == 1) | (IfNull(doc.retail_exchange_return, "") != ""))
 
 
+def manual_discount(row):
+	return pos._money(sum(max(0, change["original"] - change["price"]) * change["qty"]
+		for change in json.loads(row.retail_manual_prices or "[]")))
+
+
 def _discount_rows(names):
 	if not names:
 		return {}
@@ -84,7 +89,7 @@ def sales(**fields):
 		.groupby(credit.return_against)).as_("returned")
 	query = (query.left_join(returned).on(returned.return_against == doc.name)
 		.select(doc.name, doc.posting_date, doc.posting_time, doc.owner, doc.total_qty, doc.currency,
-			doc.rounded_total, doc.grand_total, doc.retail_discount_request, doc.retail_return_mode,
+			doc.rounded_total, doc.grand_total, doc.retail_discount_request, doc.retail_manual_prices, doc.retail_return_mode,
 			outlet.name.as_("store"), IfNull(returned.qty, 0).as_("returned_qty")).where(_sale_predicate(doc)))
 	if fields["employee"]:
 		query = query.where(doc.owner == cashier._text(fields["employee"]))
@@ -118,7 +123,7 @@ def sales(**fields):
 	for row in rows:
 		row.total = returns._total(row)
 		approval = approvals.get(row.retail_discount_request)
-		row.before_discount = json.loads(approval.snapshot)["total"] if approval else row.total
+		row.before_discount = json.loads(approval.snapshot)["total"] if approval else pos._money(row.total + manual_discount(row))
 		row.discount = pos._money(row.before_discount - row.total)
 		row.mode = payments.get(row.name, row.retail_return_mode)
 		row.refunded = pos._money(by_sale[row.name])
@@ -134,6 +139,8 @@ def sale(**fields):
 	costs = returns.ledger_amounts([doc.name], details=True)
 	approval = _discount_rows({doc.retail_discount_request}).get(doc.retail_discount_request) if doc.retail_discount_request else None
 	prices = {row["sku"]: row for row in json.loads(approval.snapshot)["items"]} if approval else {}
+	for change in json.loads(doc.retail_manual_prices or "[]"):
+		prices[change["sku"]] = {"price": change["original"], "amount": change["original"] * change["qty"]}
 	attrs = defaultdict(dict)
 	for row in frappe.get_all("Item Variant Attribute", filters={"parent": ["in", [x.item_code for x in doc.items]],
 		"parenttype": "Item"}, fields=["parent", "attribute", "attribute_value"]):
@@ -159,13 +166,15 @@ def sale(**fields):
 		if related:
 			extra = ["mode_of_payment", "paid_amount", "payment_type", "retail_payment_basis", "retail_settlement_shift",
 				"reference_no"] if doctype == "Payment Entry" else []
+			if doctype == "Stock Entry":
+				extra = ["retail_credit_line", "purpose"]
 			for row in frappe.get_all(doctype, filters={field: ["in", related], "docstatus": 1},
 				fields=["name", field, "creation", "owner", *extra]):
 				links[row[field]][key].append(row)
 	conditions = defaultdict(list)
 	if related:
 		for row in frappe.get_all("Sales Invoice Item", filters={"parent": ["in", related], "docstatus": 1},
-			fields=["parent", "item_code", "qty", "retail_return_condition", "warehouse"]):
+			fields=["name", "parent", "item_code", "qty", "retail_return_condition", "warehouse"]):
 			conditions[row.parent].append(row)
 	for row in credits:
 		row.amount = -returns._total(row)

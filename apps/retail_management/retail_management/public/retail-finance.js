@@ -223,7 +223,7 @@
 	function pay(row) {
 		show("Зарегистрировать оплату", [
 			field("amount", "Сумма платежа", "number", null, row.outstanding_amount),
-			field("mode", "Способ оплаты", "select", [["", "Выберите способ"], ...options.modes]),
+			field("mode", "Способ оплаты", "select", [["", "Выберите способ"], ...options.modes.map(id => [id, tenderLabel(id)])]),
 			dateField("date", "Дата платежа"), field("reference", "Номер платежа", "text", null, "", false),
 		], [button("Провести оплату", () => write("pay_expense", { invoice: row.name, payment: formData() }))]);
 	}
@@ -320,7 +320,7 @@
 			[{ account: "Итого", ...cash.totals }, ...cash.accounts].map((x) => [x.account, ...[
 				x.opening, x.inflow, x.outflow, x.change, x.closing].map(format)])),
 		table(["Дата", "Операция", "Документ", "Счёт", "Способ", "Сумма"], cash.rows.map((x) =>
-			[x.date, cashKinds[x.kind], button(x.name, () => detail(x.doctype, x.name)), x.account, x.mode, format(x.amount)])));
+			[x.date, cashKinds[x.kind], button(x.name, () => detail(x.doctype, x.name)), x.account, tenderLabel(x.mode), format(x.amount)])));
 		get("debt-rows").replaceChildren(table(["Документ", "Вид", "Контрагент", "Срок", "Остаток", "Валюта"],
 			result.debts.map((x) => [button(x.name, () => detail(x.doctype, x.name)),
 				x.doctype === "Purchase Invoice" ? "Поставщик" : x.is_return ? "К выплате покупателю" : "Покупатель",

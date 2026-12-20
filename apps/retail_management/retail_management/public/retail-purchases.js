@@ -369,7 +369,7 @@
 
 	function paymentFields(max, prefix = "") {
 		field("Сумма оплаты", prefix + "amount", { type: "number", min: "0.01", max, step: "0.01" });
-		field("Способ оплаты", prefix + "mode", { choices: [["", "Выберите способ"], ...settings.modes.map((mode) => [mode.name, mode.name])] });
+		field("Способ оплаты", prefix + "mode", { choices: [["", "Выберите способ"], ...settings.modes.map((mode) => [mode.name, tenderLabel(mode.name)])] });
 		field("Дата оплаты", prefix + "payment_date", { type: "date", value: settings.today });
 		field("Номер или ссылка на платёж", prefix + "reference");
 	}

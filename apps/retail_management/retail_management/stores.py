@@ -164,9 +164,18 @@ def detail(**fields):
 	store = _get_store(fields["store"], _companies())
 	profiles = _store_profiles([store.pos_template])
 	shifts = _shifts(profiles)
+	modes = defaultdict(set)
+	if shifts:
+		names = [shift.name for shift in shifts]
+		for row in frappe.get_all("Payment Entry", filters={"retail_settlement_shift": ["in", names],
+			"docstatus": 1}, fields=["retail_settlement_shift", "mode_of_payment"]):
+			modes[row.retail_settlement_shift].add(row.mode_of_payment)
+		for row in frappe.get_all("POS Opening Entry Detail", filters={"parent": ["in", names],
+			"parenttype": "POS Opening Entry"}, fields=["parent", "mode_of_payment"]):
+			modes[row.parent].add(row.mode_of_payment)
 	for shift in shifts:
 		invoices = get_session_invoices(shift.period_start_date, now_datetime(), shift.pos_profile, shift.user)
-		shift.payment_modes = [payment.mode_of_payment for payment in get_payments(invoices)]
+		shift.payment_modes = sorted(modes[shift.name] | {p.mode_of_payment for p in get_payments(invoices)})
 	reports = []
 	for name, label in (("Stock Balance", "Остатки товаров"), ("Stock Ledger", "История движения товаров")):
 		report = frappe.db.get_value("Report", name, ["ref_doctype", "disabled"], as_dict=True)
