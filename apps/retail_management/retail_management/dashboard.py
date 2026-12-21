@@ -19,6 +19,10 @@ from retail_management.store_model import STORE
 FILTERS = ("company", "from_date", "to_date", "store")
 PRODUCT_FILTERS = ("category", "model", "sku", "size", "color", "query")
 PAGE = 40
+
+def _filters(fields):
+	return (*FILTERS, *(("origin",) if "origin" in fields else ()))
+
 METRICS = {
 	"sales": "Продажи после скидок", "returns": "Возвраты покупателей", "net_revenue": "Чистая выручка",
 	"net_cost": "Чистая себестоимость", "margin": "Валовая прибыль", "expenses": "Операционные расходы",
@@ -108,7 +112,7 @@ def _aged_warehouse(company, points):
 
 
 def turnover(company, start, end, warehouses, cost):
-	if not warehouses:
+	if not warehouses or cost is None:
 		return {"value": None, "opening": None, "closing": None}
 	sle = frappe.qb.DocType("Stock Ledger Entry")
 	query = frappe.qb.from_(sle).where((sle.company == company) & (sle.is_cancelled == 0)
@@ -150,8 +154,8 @@ def _historical_debt_links():
 			links.append({"report": report, "label": label})
 	return links
 
-def _period_data(company, start, end, store):
-	result = finance.calculate(company, start, end, store)
+def _period_data(company, start, end, store, origin="all"):
+	result = finance.calculate(company, start, end, store, origin=origin)
 	result["details"].sort(key=lambda row: (row["date"], row["name"]), reverse=True)
 	return result
 
@@ -199,13 +203,20 @@ def _quarantine(company, points):
 
 
 def _tender(details):
-	names = [row["name"] for row in details if row["doctype"] == "Sales Invoice" and "sales" in row]
-	if not names:
-		return []
-	payment = frappe.qb.DocType("Sales Invoice Payment")
-	return (frappe.qb.from_(payment).select(payment.mode_of_payment, Sum(payment.base_amount).as_("amount"))
-		.where((payment.parenttype == "Sales Invoice") & payment.parent.isin(names))
-		.groupby(payment.mode_of_payment).orderby(payment.mode_of_payment).run(as_dict=True))
+	sales = [row for row in details if "sales" in row and row["doctype"] in ("Sales Invoice", "Retail Historical Sale")]
+	modes = defaultdict(Decimal)
+	for row in sales:
+		if row["origin"] == "historical" and row.get("payment"):
+			modes[row["payment"]] += row["sales"]
+	names = [row["name"] for row in sales if row["origin"] != "historical" or not row.get("payment")]
+	if names:
+		payment = frappe.qb.DocType("Sales Invoice Payment")
+		for mode, amount in (frappe.qb.from_(payment).select(payment.mode_of_payment, Sum(payment.base_amount))
+			.where((payment.parenttype == "Sales Invoice") & payment.parent.isin(names))
+			.groupby(payment.mode_of_payment).run()):
+			if mode:
+				modes[mode] += finance.number(amount)
+	return [{"mode_of_payment": mode, "amount": amount} for mode, amount in sorted(modes.items())]
 
 def _purchase(company, start, end, points):
 	if not points:
@@ -233,7 +244,14 @@ def _purchase(company, start, end, points):
 def _activities(company, start, end, points, data, purchases):
 	latest = []
 	financial = defaultdict(Decimal)
+	operations = {}
 	for row in data["details"]:
+		if row["doctype"] == "Retail Historical Sale":
+			latest.append({"doctype": row["doctype"], "name": row["name"], "date": row["date"],
+				"store": row["store"], "author": row["author"], "amount": row["sales"], "operation": row["operation"]})
+			continue
+		if row.get("operation"):
+			operations[row["name"]] = row["operation"]
 		financial[row["doctype"], row["name"], row["date"], row["store"]] += finance.number(
 			row.get("sales") or row.get("expenses") or row.get("taxes") or -row.get("returns", 0))
 	by_kind = defaultdict(list)
@@ -246,7 +264,7 @@ def _activities(company, start, end, points, data, purchases):
 			if name in meta:
 				latest.append({"doctype": doctype, "name": name, "date": date, "store": point,
 					"author": meta[name].owner, "amount": finance.money(financial[doctype, name, date, point]),
-					"is_return": meta[name].get("is_return")})
+					"is_return": meta[name].get("is_return"), "operation": operations.get(name)})
 	for receipt in sorted(purchases["documents"], key=lambda r: (r.posting_date, r.name), reverse=True)[:12]:
 		latest.append({"doctype": "Purchase Receipt", "name": receipt.name, "date": receipt.posting_date,
 			"amount": receipt.amount, "author": receipt.owner, "is_return": receipt.is_return, "store": receipt.store})
@@ -268,15 +286,16 @@ def _activities(company, start, end, points, data, purchases):
 
 @_endpoint("GET", sensitive=True)
 def overview(**fields):
-	_fields(fields, (*FILTERS, "grain"))
+	_fields(fields, (*_filters(fields), "grain"))
 	company, start, end, store, points = scope(fields)
 	grain = fields["grain"]
 	if grain not in ("day", "week", "month"):
 		_fail("invalid_interval", "Выберите дни, недели или месяцы.")
-	data = _period_data(company, start, end, store)
+	origin = fields.get("origin", "all")
+	data = _period_data(company, start, end, store, origin)
 	days = (end - start).days + 1
 	previous_start, previous_end = start - timedelta(days=days), start - timedelta(days=1)
-	prev = finance.calculate(company, previous_start, previous_end, store, totals_only=True)
+	prev = finance.calculate(company, previous_start, previous_end, store, totals_only=True, origin=origin)
 	debts = _debts(company, store)
 	obligations = defaultdict(Decimal)
 	for debt in debts:
@@ -317,8 +336,8 @@ def overview(**fields):
 		"activity": _activities(company, start, end, points, data, purchases)}
 
 
-def _details(company, start, end, store, report):
-	data = _period_data(company, start, end, store)
+def _details(company, start, end, store, report, origin="all"):
+	data = _period_data(company, start, end, store, origin)
 	if report == "debts":
 		return _debts(company, store)
 	if report == "cash":
@@ -326,7 +345,7 @@ def _details(company, start, end, store, report):
 	if report == "all":
 		return data["details"]
 	if report == "sales":
-		return [row for row in data["details"] if row["doctype"] == "Sales Invoice"]
+		return [row for row in data["details"] if row["doctype"] in ("Sales Invoice", "Retail Historical Sale")]
 	if report in ("expenses", "stock_losses", "taxes"):
 		return [row for row in data["details"] if report in row]
 	_fail("invalid_report", "Выберите доступный отчёт.")
@@ -339,15 +358,15 @@ def _center_map(company):
 
 @_endpoint("GET", sensitive=True)
 def details(**fields):
-	_fields(fields, (*FILTERS, "report", "page"))
+	_fields(fields, (*_filters(fields), "report", "page"))
 	company, start, end, store, _ = scope(fields)
-	return _page(_details(company, start, end, store, fields["report"]), inventory_views._page(fields["page"]))
+	return _page(_details(company, start, end, store, fields["report"], fields.get("origin", "all")), inventory_views._page(fields["page"]))
 
 
-def _sales(company, start, end, store):
+def _sales(company, start, end, store, origin="all"):
 	centers = _center_map(company)
-	return [row for row in finance.sale_rows([company], start, end)
-		if not store or centers.get(row.cost_center) == store]
+	return [row for row in finance.sale_rows([company], start, end, origin)
+		if not store or (row.store or centers.get(row.cost_center)) == store]
 
 
 def allocate(amount, weights):
@@ -368,7 +387,14 @@ def _product_facts(sales):
 	item = frappe.qb.DocType("Sales Invoice Item")
 	sle = frappe.qb.DocType("Stock Ledger Entry")
 	groups = defaultdict(lambda: defaultdict(Decimal))
-	names = [row.name for row in sales]
+	names = [row.name for row in sales if not row.archive_lines]
+	for sale in sales:
+		for line in sale.archive_lines or ():
+			entry = groups[line["sku"]]
+			entry["sales"] += finance.number(line["amount"])
+			entry["sold_qty"] += line["qty"]
+			entry["net_cost"] += finance.number(line["cost_total"])
+			entry["unknown_cost"] += int(line["cost_total"] is None)
 	if not names:
 		return groups
 	lines = defaultdict(list)
@@ -379,6 +405,8 @@ def _product_facts(sales):
 		.where((sle.voucher_type == "Sales Invoice") & (sle.is_cancelled == 0) & sle.voucher_no.isin(names))
 		.groupby(sle.voucher_detail_no)).run())
 	for sale in sales:
+		if sale.archive_lines:
+			continue
 		values = sale["values"]
 		rows = lines[sale.name]
 		metric = "returns" if sale.is_return else "sales"
@@ -392,7 +420,7 @@ def _product_facts(sales):
 
 
 def _product_report(company, start, end, store, points, fields):
-	sales = _sales(company, start, end, store)
+	sales = _sales(company, start, end, store, fields.get("origin", "all"))
 	facts = _product_facts(sales)
 	stock = inventory_views._stock({**fields, "availability": ""}, points).run(as_dict=True) if points else []
 	currency = frappe.get_cached_value("Company", company, "default_currency")
@@ -434,7 +462,7 @@ def _product_report(company, start, end, store, points, fields):
 			"retail_value": sum(finance.number(cell.selling_value) for cell in cells), **values})
 	reconciliation = None
 	if not any(fields.get(key) for key in PRODUCT_FILTERS):
-		reconciliation = {metric: finance.money(period_total[metric] -
+		reconciliation = {metric: None if period_total[metric] is None else finance.money(period_total[metric] -
 			sum(row.get("sales", 0) - row.get("returns", 0) if metric == "net_revenue" else row.get(metric, 0)
 				for row in rows)) for metric in ("net_revenue", "net_cost")}
 	return rows, period_total, reconciliation, _stock_summary(stock, rows, no_price, not_sold)
@@ -459,7 +487,7 @@ def _stock_summary(stock, rows, no_price, not_sold):
 
 
 def _group_products(rows, group, revenue):
-	keys = ("sold_qty", "returned_qty", "sales", "returns", "net_cost", "qty", "available", "cost_value", "retail_value")
+	keys = ("sold_qty", "returned_qty", "sales", "returns", "net_cost", "unknown_cost", "qty", "available", "cost_value", "retail_value")
 	groups = {}
 	for row in rows:
 		key = row.get(group) if group != "name" else row["name"]
@@ -477,6 +505,8 @@ def _group_products(rows, group, revenue):
 		row["net_cost"] = finance.money(row["net_cost"])
 		row["margin"] = row["net_revenue"] - row["net_cost"]
 		row["margin_percent"] = finance.ratio(100 * row["margin"], row["net_revenue"])
+		if row["unknown_cost"]:
+			row["net_cost"] = row["margin"] = row["margin_percent"] = None
 		row["share"] = finance.ratio(100 * row["net_revenue"], revenue)
 	return list(groups.values())
 
@@ -488,8 +518,12 @@ def _product_payload(company, start, end, store, points, fields):
 	if fields["direction"] not in ("asc", "desc"):
 		_fail("invalid_report", "Выберите порядок сортировки.")
 	rows, total, reconciliation, stock = _product_report(company, start, end, store, points, fields)
-	sort_key = lambda row: row.get(sort) if row.get(sort) is not None else (
-		"" if sort in ("label", "name", "size", "color", "item_group", "variant_of", "store", "date", "doctype", "author") else 0)
+	def sort_key(row):
+		value = row.get(sort)
+		if value is not None:
+			return value
+		return "" if sort in ("label", "name", "size", "color", "item_group", "variant_of", "store", "date",
+			"doctype", "author") else 0
 	groups = sorted(_group_products(rows, group, total["net_revenue"]), key=lambda row: row["name"])
 	groups.sort(key=sort_key, reverse=fields["direction"] == "desc")
 	return groups, reconciliation, stock
@@ -497,7 +531,7 @@ def _product_payload(company, start, end, store, points, fields):
 
 @_endpoint("GET", sensitive=True)
 def products(**fields):
-	_fields(fields, (*FILTERS, *PRODUCT_FILTERS, "group", "sort", "direction", "page"))
+	_fields(fields, (*_filters(fields), *PRODUCT_FILTERS, "group", "sort", "direction", "page"))
 	rows, reconciliation, stock = _product_payload(*scope(fields), fields)
 	return {**_page(rows, inventory_views._page(fields["page"])), "reconciliation": reconciliation,
 		"stock": stock, "as_of": stamp()}
@@ -505,7 +539,7 @@ def products(**fields):
 
 @_endpoint("GET", sensitive=True)
 def ageing(**fields):
-	_fields(fields, (*FILTERS, *PRODUCT_FILTERS, "page"))
+	_fields(fields, (*_filters(fields), *PRODUCT_FILTERS, "page"))
 	company, _, _, _, points = scope(fields)
 	page = inventory_views._page(fields["page"])
 	if not points:
@@ -536,16 +570,16 @@ def age_rows(company, points, fields):
 
 
 
-def _employee_rows(company, start, end, store, points):
+def _employee_rows(company, start, end, store, points, origin="all"):
 	if company not in _owner_companies():
 		_fail("forbidden", "Отчёт по сотрудникам доступен владельцу.", 403)
-	sales = _sales(company, start, end, store)
+	sales = _sales(company, start, end, store, origin)
 	ids = {r.name for r in sales} | {r.return_against for r in sales if r.return_against}
 	documents = finance._docs("Sales Invoice", ids, ["owner"], company)
 	summary = defaultdict(lambda: defaultdict(Decimal))
 	refunds = []
 	for sale in sales:
-		actor = documents[sale.name].owner
+		actor = sale.owner
 		seller = documents[sale.return_against].owner if sale.return_against in documents else actor
 		finance._add(summary[seller], sale["values"])
 		if sale.is_return:
@@ -563,8 +597,8 @@ def _employee_rows(company, start, end, store, points):
 
 @_endpoint("GET", sensitive=True)
 def employees(**fields):
-	_fields(fields, (*FILTERS, "page"))
-	rows, refunds = _employee_rows(*scope(fields))
+	_fields(fields, (*_filters(fields), "page"))
+	rows, refunds = _employee_rows(*scope(fields), fields.get("origin", "all"))
 	page = inventory_views._page(fields["page"])
 	return {**_page(rows, page), "refunds": _page(refunds, page)}
 
@@ -578,7 +612,7 @@ def safe_text(value):
 
 @_endpoint("GET", sensitive=True)
 def export(**fields):
-	_fields(fields, (*FILTERS, *PRODUCT_FILTERS, "report", "group", "sort", "direction"))
+	_fields(fields, (*_filters(fields), *PRODUCT_FILTERS, "report", "group", "sort", "direction"))
 	rows, keys = export_rows(*scope(fields), fields)
 	output = io.StringIO()
 	writer = csv.writer(output, delimiter=";")
@@ -595,13 +629,13 @@ def export_rows(company, start, end, store, points, fields):
 		if report == "products":
 			keys += ["sold_qty", "returned_qty", "net_revenue", "net_cost", "margin", "margin_percent"]
 	elif report == "employees":
-		rows, _ = _employee_rows(company, start, end, store, points)
+		rows, _ = _employee_rows(company, start, end, store, points, fields.get("origin", "all"))
 		keys = ["label", "sales_count", "sold_qty", "sales", "average_check", "discounts", "returns", "shift_count"]
 	elif report == "sales":
-		rows = _details(company, start, end, store, report)
+		rows = _details(company, start, end, store, report, fields.get("origin", "all"))
 		keys = ["date", "store", "name", "sales", "returns", "cost", "restored"]
 	elif report in ("finance", "stores"):
-		data = _period_data(company, start, end, store)
+		data = _period_data(company, start, end, store, fields.get("origin", "all"))
 		rows = data["stores"] if report == "stores" else [{"label": "Итого", **data["totals"]}]
 		if report == "stores" and not store:
 			rows += [{"label": "Общие расходы", **data["common"]}, {"label": "Без распределения", **data["unassigned"]}]
@@ -615,7 +649,7 @@ def export_rows(company, start, end, store, points, fields):
 
 @_endpoint("GET", sensitive=True)
 def stock_alerts(**fields):
-	_fields(fields, FILTERS)
+	_fields(fields, _filters(fields))
 	company, start, end, store, points = scope(fields)
 	_, _, _, stock = _product_report(company, start, end, store, points, {})
 	return {"stores": stock["stores"], "as_of": stamp(), "rows": [

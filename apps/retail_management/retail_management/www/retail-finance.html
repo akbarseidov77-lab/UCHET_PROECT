@@ -13,6 +13,11 @@
 <form id="finance-filters" class="staff-fields">
 	<label>Организация <select name="company" required></select></label>
 	<label>Торговая точка <select name="store"></select></label>
+			<label>Продажи <select name="origin">
+				<option value="all">Все продажи</option>
+				<option value="ordinary">Обычные продажи</option>
+				<option value="historical">Исторические продажи</option>
+			</select></label>
 	<label>Период <select name="period">
 		<option value="month">Текущий месяц</option><option value="today">Сегодня</option>
 		<option value="yesterday">Вчера</option><option value="week">Текущая неделя</option>

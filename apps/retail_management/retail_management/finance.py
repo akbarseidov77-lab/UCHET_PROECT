@@ -10,9 +10,10 @@ from zoneinfo import ZoneInfo
 
 import frappe
 from frappe.query_builder.functions import Sum
+from frappe.utils import getdate
 
 from retail_management import purchase_access, returns_views
-from retail_management.cashier import _endpoint, _fields
+from retail_management.cashier import _endpoint, _fail, _fields
 from retail_management.purchases import _store
 from retail_management.store_model import STORE
 
@@ -23,7 +24,7 @@ UNASSIGNED = "__unassigned__"
 CENT = Decimal("0.01")
 
 SALES_KEYS = ("gross", "discounts", "sales", "returns", "cost", "restored", "sales_count",
-	"sold_qty", "returned_qty")
+	"sold_qty", "returned_qty", "unknown_cost")
 PROFIT_KEYS = (*SALES_KEYS, "expenses", "stock_losses", "taxes", "other_income", "purchases")
 
 
@@ -47,17 +48,36 @@ def company(value):
 	return purchase_access.company(value, role=ROLE, denied="Финансы доступны владельцу и финансовому сотруднику.")
 
 
-def sale_rows(company_names, start, end):
+def sale_rows(company_names, start, end, origin="all"):
+	from retail_management import history_archive
+
+	origin = sales_origin(origin)
+	history = {}
+	if company_names:
+		history = {row.invoice: row for row in frappe.get_all(history_archive.DOCTYPE,
+			filters={"company": ["in", company_names], "mode": "ledger", "invoice": ["is", "set"]},
+			fields=["invoice", "name", "payload"])}
+	if not company_names:
+		return []
+
 	doc = frappe.qb.DocType("Sales Invoice")
 	query = frappe.qb.from_(doc).where((doc.docstatus == 1) & doc.company.isin(company_names)
 		& doc.posting_date[start:end])
 	source = frappe.qb.DocType("Sales Invoice").as_("retail_source")
-	sources = (frappe.qb.from_(source).select(source.name)
-		.where(returns_views._sale_predicate(source) & source.company.isin(company_names)))
-	rows = (query.where(returns_views._sale_predicate(doc) | ((doc.is_return == 1) & doc.return_against.isin(sources)))
+	def predicate(table):
+		ordinary = returns_views._sale_predicate(table)
+		if not history:
+			return table.name == "" if origin == "historical" else ordinary
+		historical = table.name.isin(list(history))
+		if origin == "ordinary":
+			return ordinary & table.name.notin(list(history))
+		return historical if origin == "historical" else ordinary | historical
+
+	sources = frappe.qb.from_(source).select(source.name).where(predicate(source) & source.company.isin(company_names))
+	rows = (query.where(predicate(doc) | ((doc.is_return == 1) & doc.return_against.isin(sources)))
 		.select(doc.name, doc.company, doc.currency, doc.is_return, doc.rounded_total, doc.grand_total,
 			doc.base_grand_total, doc.base_rounded_total, doc.disable_rounded_total, doc.total_qty,
-			doc.retail_manual_prices, doc.retail_discount_request, doc.posting_date, doc.return_against).run(as_dict=True))
+			doc.retail_manual_prices, doc.retail_discount_request, doc.posting_date, doc.return_against, doc.owner).run(as_dict=True))
 	# Use the posted line dimensions. POS profiles and stores can change after posting.
 	items = frappe.qb.DocType("Sales Invoice Item")
 	names = [row.name for row in rows]
@@ -80,14 +100,42 @@ def sale_rows(company_names, start, end):
 		amount = number(row.base_grand_total if row.disable_rounded_total else
 			(row.base_rounded_total or row.base_grand_total))
 		cost = number(costs.get(row.name))
+		link = history.get(row.return_against or row.name)
+		row.origin = "historical" if link else "ordinary"
+		row.operation = link.name if link else None
+		payload = json.loads(link.payload) if link else {}
+		row.payment = payload.get("payment") if not row.is_return else None
+		row.store = payload.get("store")
 		if row.is_return:
 			row.values = {"returns": -amount, "restored": cost, "returned_qty": -number(row.total_qty)}
 		else:
 			approval = approvals.get(row.retail_discount_request)
 			original = number(json.loads(approval.snapshot)["total"]) if approval else amount + number(returns_views.manual_discount(row))
+			if payload:
+				original = sum(number(line["price"]) * line["qty"] for line in payload["items"])
 			row.values = {"gross": original, "discounts": original - amount, "sales": amount,
 				"cost": -cost, "sales_count": 1, "sold_qty": number(row.total_qty)}
+	if origin != "ordinary":
+		for name in company_names:
+			for entry in history_archive.rows(name, start, end):
+				lines = entry["items"]
+				gross = sum(number(line["price"]) * line["qty"] for line in lines)
+				sales = sum(number(line["amount"]) for line in lines)
+				values = {"gross": gross, "discounts": gross - sales, "sales": sales, "sales_count": 1,
+					"sold_qty": sum(line["qty"] for line in lines),
+					"cost": sum(number(line["cost_total"]) for line in lines),
+					"unknown_cost": int(any(line["cost_total"] is None for line in lines))}
+				rows.append(frappe._dict(name=entry["name"], company=name, currency=entry["currency"],
+					posting_date=getdate(entry["date"]), cost_center=entry["cost_center"], store=entry["store"],
+					expense_accounts=set(), is_return=0, origin="historical", archive_lines=lines,
+					operation=entry["name"], owner=entry["owner"], payment=entry["payment"], values=values))
 	return rows
+
+
+def sales_origin(value):
+	if value not in ("all", "ordinary", "historical"):
+		_fail("origin", "Выберите все, обычные или исторические продажи.")
+	return value
 
 
 def totals(values):
@@ -100,6 +148,9 @@ def totals(values):
 	result["after_tax"] = result["management_profit"] - result["taxes"]
 	result["margin_percent"] = ratio(100 * result["margin"], result["net_revenue"])
 	result["average_check"] = ratio(result["sales"], result["sales_count"])
+	if result["unknown_cost"]:
+		for key in ("net_cost", "margin", "management_profit", "after_tax", "margin_percent"):
+			result[key] = None
 	return result
 
 
@@ -124,7 +175,7 @@ def ledger(company_name, end, start=None):
 	groups = defaultdict(Decimal)
 	for *key, amount in query.run():
 		groups[tuple(key)] += number(amount)
-	return [frappe._dict(zip(dimensions, key), amount=amount) for key, amount in groups.items()]
+	return [frappe._dict(zip(dimensions, key, strict=True), amount=amount) for key, amount in groups.items()]
 
 
 def _docs(doctype, names, fields, company_name):
@@ -170,7 +221,7 @@ def debt(company_name, store, outlet, end):
 	return rows
 
 
-def calculate(company_name, start, end, store=None, *, totals_only=False):
+def calculate(company_name, start, end, store=None, *, totals_only=False, origin="all"):
 	"""Internal projection. Public callers authorize the company before entering here.
 
 	Period comparisons can skip money balances and document projections while preserving
@@ -189,19 +240,21 @@ def calculate(company_name, start, end, store=None, *, totals_only=False):
 	def selected(group):
 		return not store or group == store
 
-	sales = sale_rows([company_name], start, end)
+	sales = sale_rows([company_name], start, end, origin)
 	groups = defaultdict(lambda: defaultdict(Decimal))
 	details = []
 	cogs = {}
 	sale_accounts = {}
 	for row in sales:
-		group = outlet(row.cost_center)
+		group = row.store or outlet(row.cost_center)
 		_add(groups[group], row["values"])
-		cogs[row.name] = row["values"].get("cost", 0) - row["values"].get("restored", 0)
-		sale_accounts[row.name] = row.expense_accounts
+		if not row.archive_lines:
+			cogs[row.name] = row["values"].get("cost", 0) - row["values"].get("restored", 0)
+			sale_accounts[row.name] = row.expense_accounts
 		if selected(group):
-			details.append({"doctype": "Sales Invoice", "name": row.name, "date": row.posting_date,
-				"store": group, **row["values"]})
+			details.append({"doctype": "Retail Historical Sale" if row.archive_lines else "Sales Invoice",
+				"name": row.name, "date": row.posting_date, "store": group, "origin": row.origin,
+				"payment": row.payment, "operation": row.operation, "author": row.owner, **row["values"]})
 
 	entries = ledger(company_name, end, start if totals_only else None)
 	vouchers = defaultdict(set)
@@ -292,6 +345,8 @@ def calculate(company_name, start, end, store=None, *, totals_only=False):
 		):
 			gl_cogs[row.voucher_no] += value
 		elif row.root_type == "Expense":
+			if origin != "all" and row.voucher_type == "Sales Invoice" and row.voucher_no not in cogs:
+				continue
 			if row.voucher_type in ("Stock Entry", "Stock Reconciliation") and (
 				row.account == company_doc.stock_adjustment_account or row.account_type == "Stock Adjustment"
 			):
@@ -355,15 +410,15 @@ def calculate(company_name, start, end, store=None, *, totals_only=False):
 		"repost_pending": bool(frappe.db.exists("Repost Item Valuation", {
 			"company": company_name, "docstatus": 1, "status": ["not in", ["Completed", "Skipped"]]})),
 		"cogs_differences": [{"name": row.name, "difference": money(cogs[row.name] - gl_cogs[row.name])}
-			for row in sales if selected(outlet(row.cost_center)) and money(cogs[row.name] - gl_cogs[row.name])],
+			for row in sales if not row.archive_lines and selected(outlet(row.cost_center)) and money(cogs[row.name] - gl_cogs[row.name])],
 	}
 
 
 def _report(fields):
-	_fields(fields, ("company", "from_date", "to_date", "store"))
+	_fields(fields, ("company", "from_date", "to_date", "store", *(("origin",) if "origin" in fields else ())))
 	name = company(fields["company"])
 	start, end = returns_views._period(fields["from_date"], fields["to_date"])
-	return calculate(name, start, end, fields["store"] or None)
+	return calculate(name, start, end, fields["store"] or None, origin=fields.get("origin", "all"))
 
 
 @_endpoint("GET", sensitive=True)

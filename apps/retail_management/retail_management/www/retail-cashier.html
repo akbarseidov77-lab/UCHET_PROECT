@@ -1,5 +1,11 @@
 {% extends "templates/retail_portal.html" %}
 {% block page %}
+{% if history_mode %}
+{% include "templates/retail_historical_cashier.html" %}
+{% else %}
+{% if can_history %}
+<p><a href="/retail-cashier?mode=history">Историческая продажа</a></p>
+{% endif %}
 <link rel="stylesheet" href="/assets/retail_management/retail-pos.css">
 <link rel="stylesheet" href="/assets/retail_management/retail-attendance.css">
 <script defer src="/assets/retail_management/retail-pos.js"></script>
@@ -96,4 +102,5 @@
 	<div id="pos-dialog-content"></div>
 	<div id="pos-dialog-actions" class="pos-actions"></div>
 </dialog>
+{% endif %}
 {% endblock %}

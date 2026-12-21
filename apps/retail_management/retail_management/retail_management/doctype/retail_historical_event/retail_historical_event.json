@@ -1,0 +1,44 @@
+{
+ "name": "Retail Historical Event",
+ "doctype": "DocType",
+ "module": "Retail Management",
+ "autoname": "hash",
+ "engine": "InnoDB",
+ "permissions": [],
+ "field_order": [
+  "operation",
+  "action",
+  "reason",
+  "old_payload",
+  "new_payload"
+ ],
+ "fields": [
+  {
+   "fieldname": "operation",
+   "fieldtype": "Link",
+   "label": "operation",
+   "options": "Retail Historical Sale",
+   "search_index": 1
+  },
+  {
+   "fieldname": "action",
+   "fieldtype": "Data",
+   "label": "action"
+  },
+  {
+   "fieldname": "reason",
+   "fieldtype": "Small Text",
+   "label": "reason"
+  },
+  {
+   "fieldname": "old_payload",
+   "fieldtype": "Long Text",
+   "label": "old_payload"
+  },
+  {
+   "fieldname": "new_payload",
+   "fieldtype": "Long Text",
+   "label": "new_payload"
+  }
+ ]
+}

@@ -1,0 +1,56 @@
+<link rel="stylesheet" href="/assets/retail_management/retail-history.css">
+<script defer src="/assets/retail_management/retail-history.js"></script>
+<nav class="catalog-actions">
+	<a href="/retail-cashier">Обычная продажа</a>
+	<strong aria-current="page">Историческая продажа</strong>
+	<a href="/retail-returns">Продажи и возвраты</a>
+</nav>
+<p class="history-banner">Режим ввода за прошедшую дату. Выберите, нужно ли проводить продажу по складу и финансам.</p>
+<section id="history-cashier" data-identity="{{ history_identity }}">
+	<form id="history-form">
+		<div class="staff-fields">
+			<label>Организация<select name="company" required></select></label>
+			<label>Торговая точка<select name="store" required></select></label>
+			<label>Дата продажи<input name="date" type="date" required></label>
+			<label>Время, если известно<input name="time" type="time"></label>
+			<label>Режим учёта<select name="mode" required>
+				<option value="">Выберите режим</option>
+				<option value="archive">Б · Архив без движения товара и денег</option>
+				<option value="ledger">А · Проведение товара и оплаты</option>
+			</select></label>
+			<label>Способ оплаты<select name="payment" required></select></label>
+			<label>Номер первичного документа<input name="reference" maxlength="120" required></label>
+			<label>Причина внесения задним числом<input name="reason" maxlength="300" required></label>
+			<label>Комментарий<input name="comment" maxlength="500"></label>
+		</div>
+	</form>
+	<div class="catalog-actions">
+		<label>Название, артикул или штрихкод<input id="history-query" type="search" maxlength="140"></label>
+		<button type="button" id="history-find">Найти товар</button>
+	</div>
+	<div id="history-products"></div>
+	<h2>Корзина</h2>
+	<div id="history-basket"></div>
+	<div class="catalog-actions">
+		<button type="button" id="history-preview">Проверить продажу</button>
+		<button type="button" id="history-retry" hidden>Проверить сохранение</button>
+	</div>
+	<p id="history-status" role="status"></p>
+</section>
+<section id="history-journal">
+	<h2>Исторические продажи</h2>
+	<form class="staff-fields" id="history-filter">
+		<label>Торговая точка<select name="store"></select></label>
+		<label>Начало периода<input name="start" type="date" required></label>
+		<label>Конец периода<input name="end" type="date" required></label>
+		<label>Товар или номер<input name="query" maxlength="140"></label>
+		<button>Найти записи</button>
+	</form>
+	<div id="history-records"></div>
+</section>
+<dialog id="history-dialog" aria-labelledby="history-dialog-title">
+	<h2 id="history-dialog-title"></h2>
+	<div id="history-dialog-content"></div>
+	<p id="history-dialog-status" role="alert"></p>
+	<div class="catalog-actions" id="history-actions"></div>
+</dialog>

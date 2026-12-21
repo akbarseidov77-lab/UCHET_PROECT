@@ -153,7 +153,8 @@
 		state = data;
 		appliedFilters = current;
 		status("Данные на " + stamp(data.as_of) + " мск · " + data.currency +
-			(data.repost_pending ? " · Идёт пересчёт себестоимости" : ""));
+			(data.repost_pending ? " · Идёт пересчёт себестоимости" : "") +
+			(data.totals.unknown_cost ? " · Часть исторической себестоимости неизвестна" : ""));
 		showPanel(panel);
 		renderOverview();
 		await loadPanel(version);
@@ -209,6 +210,7 @@
 		chart();
 	}
 	function docName(row) {
+		if (row.operation && !row.is_return) return "Историческая продажа";
 		if (row.is_return) return row.doctype === "Purchase Receipt" ? "Возврат поставщику" : "Возврат покупателя";
 		if (row.purpose === "Material Transfer") return "Перемещение";
 		if (row.purpose === "Material Issue") return "Списание";
@@ -435,6 +437,10 @@
 		pages(nav, page, data.next, (next) => showDetails(report, label, next));
 	}
 	async function showDoc(row) {
+		if (row.operation) {
+			location.href = "/retail-cashier?mode=history&operation=" + encodeURIComponent(row.operation);
+			return;
+		}
 		const counter = openDialog(docName(row) + " " + row.name);
 		const data = await api("finance_operations.detail", { company: appliedFilters.company, doctype: row.doctype, name: row.name });
 		if (counter !== dialogRevision) return;
