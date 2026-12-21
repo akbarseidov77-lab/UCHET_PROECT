@@ -1,0 +1,7 @@
+.history-banner { background: #fff4d7; color: #653600; border: 1px solid #dfb469; padding: .85rem; border-radius: .5rem; }
+#history-cashier, #history-journal { margin: 1rem 0; }
+#history-basket input { width: 6.7rem; }
+#history-products { margin-block: .6rem; display: flex; flex-wrap: wrap; gap: .35rem; }
+#history-dialog { width: min(66rem, 94vw); }
+#history-dialog-status { color: #902720; }
+#history-cashier [hidden] { display: none; }

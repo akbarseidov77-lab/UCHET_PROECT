@@ -1,0 +1,80 @@
+{
+ "name": "Retail Historical Sale",
+ "doctype": "DocType",
+ "module": "Retail Management",
+ "autoname": "Prompt",
+ "engine": "InnoDB",
+ "permissions": [],
+ "field_order": [
+  "company",
+  "store",
+  "posting_date",
+  "external_ref",
+  "mode",
+  "state",
+  "revision",
+  "invoice",
+  "payment_entry",
+  "payload"
+ ],
+ "fields": [
+  {
+   "fieldname": "company",
+   "fieldtype": "Link",
+   "label": "company",
+   "options": "Company",
+   "search_index": 1
+  },
+  {
+   "fieldname": "store",
+   "fieldtype": "Link",
+   "label": "store",
+   "options": "Retail Store",
+   "search_index": 1
+  },
+  {
+   "fieldname": "posting_date",
+   "fieldtype": "Date",
+   "label": "posting_date",
+   "search_index": 1
+  },
+  {
+   "fieldname": "external_ref",
+   "fieldtype": "Data",
+   "label": "external_ref"
+  },
+  {
+   "fieldname": "mode",
+   "fieldtype": "Data",
+   "label": "mode"
+  },
+  {
+   "fieldname": "state",
+   "fieldtype": "Data",
+   "label": "state"
+  },
+  {
+   "fieldname": "revision",
+   "fieldtype": "Int",
+   "label": "revision"
+  },
+  {
+   "fieldname": "invoice",
+   "fieldtype": "Link",
+   "label": "invoice",
+   "options": "Sales Invoice",
+   "search_index": 1
+  },
+  {
+   "fieldname": "payment_entry",
+   "fieldtype": "Link",
+   "label": "payment_entry",
+   "options": "Payment Entry"
+  },
+  {
+   "fieldname": "payload",
+   "fieldtype": "Long Text",
+   "label": "payload"
+  }
+ ]
+}

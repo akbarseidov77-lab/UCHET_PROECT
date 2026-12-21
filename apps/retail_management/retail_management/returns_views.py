@@ -8,8 +8,8 @@ import frappe
 from frappe.query_builder import Order
 from frappe.query_builder.functions import Coalesce, IfNull, Sum
 from frappe.utils import getdate, now_datetime
-from erpnext.stock.utils import _get_incoming_rate
 
+from erpnext.stock.utils import _get_incoming_rate
 from retail_management import cashier, discounts, pos, returns, staff
 from retail_management.barcodes import registered_parent
 from retail_management.catalog_schema import ALIASES
@@ -200,7 +200,7 @@ def financial(**fields):
 		fields=["name", "default_currency"], as_list=True))
 	groups = defaultdict(lambda: defaultdict(int))
 	for row in sale_rows(companies, start, end):
-		store = outlets.get((row.company, row.cost_center), "__unassigned__")
+		store = row.store or outlets.get((row.company, row.cost_center), "__unassigned__")
 		if not fields["store"] or store == fields["store"]:
 			for key, value in row["values"].items():
 				groups[row.company, store][key] += value

@@ -82,3 +82,7 @@ for adjustment_doctype in ("Sales Invoice", "Payment Entry", "Stock Entry", "Jou
 
 
 doc_events["Stock Entry"]["before_cancel"].append("retail_management.excel_posting.guard_opening_cancel")
+
+
+for historical_doctype in ("Sales Invoice", "Payment Entry"):
+	doc_events[historical_doctype]["before_cancel"].append("retail_management.historical_sales.protect_cancellation")

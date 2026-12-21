@@ -299,7 +299,8 @@
 		const total = result.totals;
 		get("status").textContent = [result.currency, result.repost_pending ?
 			"Себестоимость пересчитывается. Итоги предварительные." : "", result.cogs_differences.length ?
-			"Есть расхождения себестоимости между складским регистром и главной книгой." : ""].filter(Boolean).join(" · ");
+			"Есть расхождения себестоимости между складским регистром и главной книгой." : "",
+			total.unknown_cost ? "Часть исторических продаж без подтверждённой себестоимости. Прибыль неизвестна." : ""].filter(Boolean).join(" · ");
 		get("profit-rows").replaceChildren(table(["Показатель", "Значение"],
 			Object.entries(profitLabels).map(([key, label]) => [label, format(total[key])])));
 		const comparison = [...result.stores];
@@ -312,7 +313,9 @@
 		get("stock-rows").replaceChildren(table(["Склад", "Стоимость запасов"], result.stock.map((x) =>
 			[x.warehouse, format(x.value)])));
 		get("income-rows").replaceChildren(table(["Дата", "Документ", "Точка", "Категория или счёт", "Сумма"],
-			result.details.map((x) => [x.date, button(x.name, () => detail(x.doctype, x.name)), storeName(x.store),
+			result.details.map((x) => [x.date, x.operation ? button(x.name, () => {
+				location.href = "/retail-cashier?mode=history&operation=" + encodeURIComponent(x.operation);
+			}) : button(x.name, () => detail(x.doctype, x.name)), storeName(x.store),
 				x.category || x.account || (x.returns ? "Возврат" : "Продажа"),
 				format(x.expenses ?? x.stock_losses ?? x.taxes ?? x.other_income ?? x.sales ?? -x.returns)])));
 		const cash = result.cash;
